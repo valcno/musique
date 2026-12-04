@@ -277,3 +277,41 @@ function moveLens(instant) {
 for (const a of $$("#tabbar a")) new MutationObserver(() => moveLens()).observe(a, { attributes: true, attributeFilter: ["class"] });
 addEventListener("resize", () => moveLens(true));
 requestAnimationFrame(() => moveLens(true));
+
+/* -------- Tous les boutons : réaction immédiate au toucher --------
+   La classe « is-pressed » est posée dès que le doigt touche (avant même le clic)
+   et reste au moins 90 ms, pour qu'un toucher rapide se voie toujours. */
+const PRESS_SEL = "button, .ctl, .tabbar a, .pill, .chip, .card, .row, .lib-row, .genre-tile, .hero, .q-item, .nq-row, .lcd, [data-go], [data-open], [data-station], .see-all, .nav a";
+let pressedEl = null, pressAt = 0, pressX = 0, pressY = 0;
+function releasePress() {
+  if (!pressedEl) return;
+  const el = pressedEl; pressedEl = null;
+  setTimeout(() => el.classList.remove("is-pressed"), Math.max(0, 90 - (performance.now() - pressAt)));
+}
+document.addEventListener("pointerdown", (e) => {
+  if (e.button > 0) return;
+  if (e.target.closest(".np-progress, .vol-track, .nq-grip, input, textarea")) return;
+  const el = e.target.closest(PRESS_SEL);
+  if (!el || el.disabled) return;
+  releasePress();
+  pressedEl = el; pressAt = performance.now(); pressX = e.clientX; pressY = e.clientY;
+  el.classList.add("is-pressed");
+}, { passive: true, capture: true });
+document.addEventListener("pointermove", (e) => { if (pressedEl && Math.hypot(e.clientX - pressX, e.clientY - pressY) > 12) releasePress(); }, { passive: true, capture: true });
+for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, releasePress, { passive: true, capture: true });
+addEventListener("scroll", releasePress, { passive: true, capture: true });
+
+/* -------- Petites animations d'icônes, comme sur iPhone -------- */
+// lecture ↔ pause : l'icône se transforme avec un léger rebond
+for (const id of ["#playBtn", "#npPlay"]) {
+  const use = $(id + " use"), svg = $(id + " svg");
+  new MutationObserver((rs) => {
+    if (rs.some((r) => r.oldValue !== use.getAttribute("href"))) { svg.classList.remove("swap"); void svg.offsetWidth; svg.classList.add("swap"); }
+  }).observe(use, { attributes: true, attributeFilter: ["href"], attributeOldValue: true });
+}
+// suivant / précédent : la flèche file dans son sens
+const nudge = (el, cls) => el.addEventListener("click", () => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 360); });
+for (const id of ["#nextBtn", "#npNext"]) nudge($(id), "nudge-r");
+for (const id of ["#prevBtn", "#npPrev"]) nudge($(id), "nudge-l");
+// cœur et boutons du lecteur : petit « pop »
+for (const id of ["#npLove", "#npHeadLove", "#npLyr2", "#npQueue", "#npAirplay", "#nqShuffle", "#nqRepeat"]) nudge($(id), "pop");

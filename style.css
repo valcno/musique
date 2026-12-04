@@ -1034,3 +1034,35 @@ body.no-volume .np-vol { display: flex !important; }
   /* l'ancienne feuille « À suivre » n'est plus utilisée depuis le lecteur */
   .np-vol { margin-top: 2px; }
 }
+
+/* ======================== v12 : boutons plus fluides ======================== */
+button, a, .row, .card, .lib-row, .chip, .pill, .ctl, .genre-tile, .hero, .nq-row, .q-item, .lcd, [data-go], [data-station] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* relâchement : petit ressort */
+.ctl, .np-tool, .nq-mode, .np-love, .round, .pill, .chip, .tb-back, .np-close, .seg button, .menu button, .see-all,
+.card .card-art, .genre-tile, .hero, .lib-row, .row, .nq-row, .q-item, .lcd, .tabbar a svg, .tabbar a span, .nav a {
+  transition: transform .4s cubic-bezier(.3, 1.5, .5, 1), opacity .25s ease, background-color .25s ease, color .2s ease;
+}
+/* appui : instantané */
+.is-pressed, .is-pressed .card-art, .tabbar a.is-pressed svg, .tabbar a.is-pressed span { transition-duration: .07s !important; transition-timing-function: ease-out !important; }
+.ctl.is-pressed, .np-tool.is-pressed, .nq-mode.is-pressed, .np-love.is-pressed, .round.is-pressed, .tb-back.is-pressed, .np-close.is-pressed { transform: scale(.86); }
+.np-close.is-pressed { transform: translateX(-50%) scale(.9); }
+@media (min-width: 761px) { .np-close.is-pressed { transform: scale(.9); } }
+.np-ctl .ctl.is-pressed { transform: scale(.84); background: rgba(255,255,255,.14); }
+.player .ctl.is-pressed { background: var(--fill-2); }
+.pill.is-pressed, .chip.is-pressed, .seg button.is-pressed, .see-all.is-pressed { transform: scale(.95); opacity: .8; }
+.menu button.is-pressed { background: var(--fill-2) !important; }
+.card.is-pressed .card-art, .genre-tile.is-pressed, .hero.is-pressed { transform: scale(.955); }
+.row.is-pressed, .lib-row.is-pressed, .nq-row.is-pressed, .q-item.is-pressed, .nav a.is-pressed { background-color: var(--fill-2) !important; }
+.nq-row.is-pressed { background-color: rgba(255,255,255,.1) !important; }
+.lcd.is-pressed { opacity: .65; }
+.tabbar a.is-pressed svg { transform: scale(.82); }
+.tabbar a.is-pressed span { transform: scale(.92); }
+/* animations d'icônes */
+@keyframes iconSwap { from { transform: scale(.5) rotate(-8deg); opacity: .15; } 60% { transform: scale(1.1); opacity: 1; } to { transform: none; } }
+.ctl svg.swap { animation: iconSwap .32s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes nudgeR { 35% { transform: translateX(6px); } }
+@keyframes nudgeL { 35% { transform: translateX(-6px); } }
+.nudge-r svg { animation: nudgeR .34s cubic-bezier(.3, 1.4, .5, 1); }
+.nudge-l svg { animation: nudgeL .34s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes iconPop { 40% { transform: scale(1.28); } }
+.pop svg { animation: iconPop .36s cubic-bezier(.3, 1.5, .5, 1); }

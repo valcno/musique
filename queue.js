@@ -31,8 +31,12 @@ function nqRow(t, i, past) {
     ${past ? "" : `<button class="nq-grip" aria-label="Déplacer"><svg><use href="#i-grip"/></svg></button>`}
   </div></div>`;
 }
-function renderNpQueue() {
+let nqDirty = true;
+function renderNpQueue(force) {
   if (!nqList) return;
+  // la liste n'est dessinée que lorsqu'elle est à l'écran
+  if (!force && !npEl.classList.contains("qmode")) { nqDirty = true; return; }
+  nqDirty = false;
   const rest = P.queue.slice(P.pos + 1);
   const hist = P.queue.slice(Math.max(0, P.pos - 30), Math.max(0, P.pos));
   const off = Math.max(0, P.pos - 30);
@@ -47,7 +51,7 @@ function renderNpQueue() {
 }
 // en ouvrant la vue : la barre « À suivre » en haut, l'historique au-dessus (on remonte pour le voir)
 function showNpQueue() {
-  renderNpQueue();
+  renderNpQueue(true);
   requestAnimationFrame(() => { nqView.scrollTop = $("#nqBar").offsetTop - 4; });
 }
 $("#nqShuffle").addEventListener("click", () => { toggleShuffle(); renderNpQueue(); });

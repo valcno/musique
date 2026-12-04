@@ -378,11 +378,11 @@ function loadCurrent(autoplay) {
   retried = null;
   setSrc(src, 0);
   if (autoplay) safePlay();
-  markPlayed(t);
   updateNowPlaying();
-  renderQueue();
-  saveSession();
+  afterPaint(() => { markPlayed(t); renderQueue(); saveSession(); });
 }
+// exécute après que l'écran a été redessiné : le toucher paraît instantané
+function afterPaint(fn) { requestAnimationFrame(() => setTimeout(fn, 0)); }
 function markPlayed(t) {
   const l = lib.get(t.id);
   if (l) { l.lastPlayed = Date.now(); l.playCount = (l.playCount || 0) + 1; DB.put("tracks", l); }
@@ -1081,9 +1081,9 @@ function toast(msg, icon) {
 /* ======================== Actions bibliothèque ======================== */
 async function toggleLove(t) {
   t.loved = !t.loved; t.lovedAt = Date.now();
-  await DB.put("tracks", t);
-  updateLove();
+  updateLove(); // le cœur change tout de suite, l'enregistrement suit
   for (const r of $$(`.row[data-id="${CSS.escape(t.id)}"] .acts`)) r.innerHTML = actBtns(t);
+  await DB.put("tracks", t);
   if (route === "loved") render();
 }
 async function deleteTracks(ts) {
@@ -1356,7 +1356,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
