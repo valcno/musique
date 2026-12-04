@@ -983,6 +983,8 @@ const MENU_TONE = {
   mic: "#af52de", search: "#5e5ce6", heart: "#ff2d55", "heart-f": "#ff2d55", play: "#fa2d48", shuffle: "#ff9500",
   trash: "#ff3b30", close: "#ff3b30",
 };
+// couleurs assez claires pour se voir sur le verre sombre comme sur le clair
+Object.assign(MENU_TONE, { search: "#6e6cff", mic: "#bf5af2", "next-up": "#8a6dff", import: "#2fb5d0" });
 function openMenu(x, y, entries, head) {
   const top = head ? `<div class="menu-head">${artHtml(head)}<div><b>${esc(head.title)}</b><span>${esc(head.artist || "")}</span></div></div>` : "";
   const fns = [];
@@ -1298,7 +1300,7 @@ $("#queue").addEventListener("click", (e) => {
   const it = e.target.closest("[data-qi]");
   if (it && +it.dataset.qi >= 0) { P.pos = +it.dataset.qi; loadCurrent(true); }
 });
-const openNP = () => { if (!P.cur) return; closeMenu(); $("#np").classList.add("open"); document.body.classList.add("np-open"); $("#np").setAttribute("aria-hidden", "false"); };
+let openNP = () => { if (!P.cur) return; closeMenu(); $("#np").classList.add("open"); document.body.classList.add("np-open"); $("#np").setAttribute("aria-hidden", "false"); };
 const closeNP = () => { $("#np").classList.remove("open"); document.body.classList.remove("np-open"); $("#np").setAttribute("aria-hidden", "true"); };
 $("#lcdArt").onclick = openNP; $("#npClose").onclick = closeNP;
 $("#lcdMore").onclick = (e) => { if (P.cur) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(P.cur, r.left - 100, r.bottom + 6); } };
@@ -1422,7 +1424,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;

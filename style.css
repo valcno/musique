@@ -1188,3 +1188,44 @@ img { -webkit-user-drag: none; }
 .row.sw-full .sw-acts button:not(:first-child) { flex-grow: 0; opacity: 0; padding: 0; }
 .sw-acts button.hit, .sw-acts button.is-pressed { transform: scale(.92); }
 @media (max-width: 760px) { .tracks .row:not(.head) { touch-action: pan-y; } }
+
+/* ======================== v15 ======================== */
+/* contraste : les 3 grosses touches du menu sont monochromes et bien lisibles, comme sur iPhone */
+.menu .menu-quick button.mq { color: var(--text); }
+.menu .menu-quick button.mq .mq-ico { background: none; width: auto; height: auto; }
+.menu .menu-quick button.mq .mq-ico svg { color: var(--text) !important; width: 24px; height: 24px; }
+.menu .menu-quick button.mq.on .mq-ico { background: none; }
+.menu .menu-quick button.mq.on .mq-ico svg { color: #ff375f !important; }
+.menu .menu-quick button.mq span:last-child { color: var(--text); font-weight: 600; }
+.menu .mi-t { color: var(--text); font-weight: 500; }
+.menu .mi.danger .mi-t { color: #ff453a; }
+.mi-ico { box-shadow: inset 0 .5px 0 rgba(255,255,255,.4), 0 1px 2px rgba(0,0,0,.18); }
+@media (max-width: 760px) {
+  .menu .menu-quick button.mq { background: rgba(127,127,127,.16); }
+  .menu .menu-quick button.mq .mq-ico svg { width: 26px; height: 26px; }
+}
+/* boutons du glissé : texte bien blanc et lisible */
+.sw-acts b { color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.15); }
+
+/* lecture automatique dans « À suivre » */
+.nq-mode#nqAuto.on { background: rgba(255,255,255,.9) !important; color: #000; }
+.nq-sub.nq-auto { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.nq-sub.nq-auto svg { width: 18px; height: 18px; }
+.nq-sub.nq-auto span { flex-basis: 100%; font-size: 12px; font-weight: 500; opacity: .6; margin-left: 26px; margin-top: -6px; }
+
+/* appui long : l'élément se soulève avant le menu (Haptic Touch) */
+.row.pressed, .card.pressed, .lcd.pressed { transform: scale(1.03) !important; transition: transform .3s cubic-bezier(.3, 1.5, .5, 1) !important; position: relative; z-index: 2; }
+.row.pressed { background: var(--fill) !important; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+
+/* recherches récentes */
+.recent-head { margin-top: 18px; }
+.recent-q { margin: -4px 0 18px; }
+.rq { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 4px; border-bottom: .5px solid var(--line); cursor: pointer; overflow: hidden; transition: height .25s ease, opacity .2s; }
+.rq.gone { height: 0 !important; opacity: 0; }
+.rq > svg { width: 17px; height: 17px; color: var(--text-2); flex: none; }
+.rq span { flex: 1; min-width: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rq button { width: 32px; height: 32px; display: grid; place-items: center; color: var(--text-2); border-radius: 50%; }
+.rq button svg { width: 14px; height: 14px; }
+.rq.is-pressed { background: var(--fill); }
+.lcd-text { will-change: transform; }
+@media (max-width: 760px) { .nq-modes { gap: 6px; } .nq-mode { width: 44px !important; } }
