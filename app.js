@@ -481,7 +481,7 @@ function updateNowPlaying() {
   $("#lcdArt").innerHTML = artHtml(t, false);
   if (t) {
     $("#lcdTitle").textContent = t.title;
-    $("#lcdSub").textContent = [t.artist, t.album].filter(Boolean).join(" — ");
+    $("#lcdSub").textContent = matchMedia("(max-width: 760px)").matches ? t.artist || "" : [t.artist, t.album].filter(Boolean).join(" — ");
     document.title = `${t.title} · ${t.artist}`;
   } else document.title = "Musique";
   $("#npTitle").textContent = t ? t.title : "Aucune lecture";
@@ -517,21 +517,28 @@ function updateLove() {
   b.querySelector("use").setAttribute("href", t?.loved ? "#i-heart-f" : "#i-heart");
   b.style.visibility = P.cur ? "" : "hidden";
 }
+/* Barre d'avance : on la fait glisser (transform) à chaque image pendant la lecture, sans recalcul de mise en page.
+   Les chiffres ne changent que quand la seconde change. */
+const PG = { fill: $("#fill"), npFill: $("#npFill"), buf: $("#buf"), tCur: $("#tCur"), tRem: $("#tRem"), npCur: $("#npCur"), npRem: $("#npRem"), c: -1, r: -1 };
 function showTime(c, d) {
-  const pct = d ? Math.min(100, (c / d) * 100) : 0;
-  $("#fill").style.width = pct + "%"; $("#npFill").style.width = pct + "%";
-  $("#tCur").textContent = fmt(c); $("#tRem").textContent = "-" + fmt(Math.max(0, d - c));
-  $("#npCur").textContent = fmt(c); $("#npRem").textContent = "-" + fmt(Math.max(0, d - c));
+  const p = d ? Math.max(0, Math.min(1, c / d)) : 0;
+  const tf = `scaleX(${p.toFixed(5)})`;
+  PG.fill.style.transform = tf; PG.npFill.style.transform = tf;
+  const cs = Math.floor(c), rs = Math.ceil(Math.max(0, d - c));
+  if (cs !== PG.c) { PG.c = cs; const s = fmt(c); PG.tCur.textContent = s; PG.npCur.textContent = s; }
+  if (rs !== PG.r) { PG.r = rs; const s = "-" + fmt(Math.max(0, d - c)); PG.tRem.textContent = s; PG.npRem.textContent = s; }
 }
 function tick() {
   if (document.hidden || scrubbing) return; // rien à dessiner en arrière-plan ni pendant que le doigt glisse
   const d = audio.duration || P.cur?.duration || 0, c = audio.currentTime || 0;
-  const pct = d ? (c / d) * 100 : 0;
-  $("#fill").style.width = pct + "%"; $("#npFill").style.width = pct + "%";
-  $("#tCur").textContent = fmt(c); $("#tRem").textContent = "-" + fmt(d - c);
-  $("#npCur").textContent = fmt(c); $("#npRem").textContent = "-" + fmt(d - c);
-  if (audio.buffered.length && d) $("#buf").style.width = (audio.buffered.end(audio.buffered.length - 1) / d) * 100 + "%";
+  showTime(c, d);
 }
+let progRaf = 0;
+function progLoop() { progRaf = 0; if (audio.paused || document.hidden) return; tick(); progRaf = requestAnimationFrame(progLoop); }
+const progStart = () => { if (!progRaf && !audio.paused && !document.hidden) progRaf = requestAnimationFrame(progLoop); };
+audio.addEventListener("playing", progStart);
+document.addEventListener("visibilitychange", progStart);
+audio.addEventListener("progress", () => { const d = audio.duration; if (audio.buffered.length && d) PG.buf.style.transform = `scaleX(${Math.min(1, audio.buffered.end(audio.buffered.length - 1) / d)})`; });
 let scrubbing = null;
 const scrubPct = (el, e) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
 function dragSeek(el) {
@@ -686,7 +693,7 @@ function emptyState(icon, title, text, extra = "") {
   return `<div class="empty">${ico(icon, "big")}<b>${esc(title)}</b><p>${text}</p>${extra}</div>`;
 }
 function sectionHead(title, link) {
-  return `<div class="h2-row"><h2 class="h2">${esc(title)}${link ? ico("chev", "chev") : ""}</h2>${link ? `<a class="see-all" data-go="${esc(link)}">Tout afficher</a>` : ""}</div>`;
+  return `<div class="h2-row"><h2 class="h2"${link ? ` data-go="${esc(link)}"` : ""}>${esc(title)}${link ? ico("chev", "chev") : ""}</h2>${link ? `<a class="see-all" data-go="${esc(link)}">Tout afficher</a>` : ""}</div>`;
 }
 
 /* Cartes */
@@ -765,9 +772,9 @@ async function pageHome(_, token) {
         <button class="pill white" data-playidx="${i}" data-list="top">${ico("play")} Écouter</button></div></div>
     </div>`).join("");
   let h = `<h1 class="h1">Accueil</h1>`;
-  if (!lib.size) h += `<div class="top-card" style="margin-bottom:26px;flex-direction:row;align-items:center;gap:20px">
+  if (!lib.size && !again.length) h += `<div class="top-card" style="margin-bottom:26px;flex-direction:row;align-items:center;gap:20px">
       <div class="brand-ico" style="width:56px;height:56px;border-radius:14px;flex:none">${ico("note")}</div>
-      <div style="flex:1"><b style="font-size:16px">Bienvenue dans ta musique</b><div class="sub" style="margin-top:3px">Importe tes propres fichiers ou télécharge gratuitement les morceaux du catalogue (bouton ${ico("down")} sur chaque titre). Tout reste sur ton ordinateur, sans pub.</div></div>
+      <div style="flex:1"><b style="font-size:16px">Bienvenue dans ta musique</b><div class="sub" style="margin-top:3px">Importe tes propres fichiers ou télécharge gratuitement les morceaux du catalogue (bouton ${ico("down")} sur chaque titre). Tout reste sur ton appareil, sans pub.</div></div>
       <button class="pill" data-act="import">${ico("import")} Importer</button></div>`;
   if (heroes) h += `<div class="hero-row">${heroes}</div>`;
   if (again.length) h += sectionHead("Écouter à nouveau") + `<div class="shelf shelf-6">${again.map((t, i) => trackCard(t, i, "again")).join("")}</div>`;
@@ -833,7 +840,7 @@ EXTRA_PAGES.library = function () {
   const recent = albums().sort((a, b) => b.added - a.added).slice(0, 8);
   return `<h1 class="h1">Bibliothèque</h1>
     <div class="lib-list">${row("pls", "list", "Playlists")}${row("artists", "mic", "Artistes")}${row("albums", "album", "Albums")}${row("songs", "note", "Morceaux")}${row("loved", "heart", "Favoris")}</div>
-    <div style="display:flex;gap:8px;margin:18px 0 4px"><button class="pill" data-act="import">${ico("import")} Importer des fichiers</button><button class="pill ghost" data-act="newpl">${ico("plus")} Playlist</button></div>
+    <div style="display:flex;gap:8px;margin:18px 0 4px"><button class="pill" data-act="import">${ico("import")} Importer</button><button class="pill ghost" data-act="newpl">${ico("plus")} Nouvelle playlist</button></div>
     <p class="sub">${n} morceau${n > 1 ? "x" : ""} sur cet appareil</p>
     ${recent.length ? sectionHead("Ajouts récents", "recent") + `<div class="grid">${recent.map(albumCard).join("")}</div>` : ""}
     <p class="sub app-version">Musique · version ${APP_VERSION}</p>`;
@@ -1457,7 +1464,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;

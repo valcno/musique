@@ -1300,3 +1300,102 @@ img { -webkit-user-drag: none; }
 @keyframes npModeIn { from { opacity: 0; transform: translateY(14px); } }
 #npArtist, #npHeadArtist { cursor: pointer; }
 #npArtist:active { opacity: .6; }
+
+/* ======================== v18 : lecteur aux proportions d'Apple Music, zéro saccade ======================== */
+/* barres d'avance : glissent en transform (pas de recalcul de mise en page) */
+.lcd-fill, .lcd-buf, .np-fill { width: 100% !important; transform-origin: 0 50%; transform: scaleX(0); will-change: transform; transition: none !important; }
+/* fond animé : petite image agrandie */
+.np-mesh canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.np-mesh i { display: none; }
+/* volume : s'épaissit en transform au lieu de changer la hauteur */
+.vol-track::before, .vol-fill { transition: background .2s !important; }
+.np-vol.active .vol-track::before, .np-vol.active .vol-fill { height: 7px !important; margin-top: -3.5px !important; }
+.np-vol.active .vol-track { transform: scaleX(var(--vs, 1)) scaleY(1.75); }
+.vol-track { transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); }
+
+@media (max-width: 760px) {
+  /* ouverture du lecteur : seulement un glissement (l'arrondi des coins ne s'anime plus) */
+  .np, .np.open { border-radius: 0 !important; }
+  .np { transition: transform .5s var(--ease-ios), visibility 0s linear .5s !important; }
+  .np.open { transition: transform .5s var(--ease-ios), visibility 0s !important; }
+  .np.dragging { border-radius: 18px 18px 0 0 !important; }
+  /* pas de flou de verre dans le lecteur (le fond bouge : le flou serait recalculé à chaque image) */
+  .np .np-love, .np .np-close, .np .np-tool, .np .nq-mode { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+  /* poignée en haut, comme sur iPhone */
+  .np-close { width: 72px !important; height: 26px !important; top: calc(env(safe-area-inset-top) + 7px) !important; background: none !important; box-shadow: none !important; border-radius: 13px !important; }
+  .np-close svg { display: none; }
+  .np-close::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.42); }
+
+  /* vue principale : grande pochette, puis titre, barre, commandes, volume, outils en bas */
+  .np:not(.lyr):not(.qmode) .np-inner { justify-content: flex-start; align-items: center; gap: 0; padding: calc(env(safe-area-inset-top) + 66px) 0 calc(env(safe-area-inset-bottom) + 8px); }
+  .np:not(.lyr):not(.qmode) .np-art { flex: none; width: min(calc(100vw - 60px), 47vh); border-radius: 10px; box-shadow: 0 18px 50px rgba(0,0,0,.42); }
+  .np.paused:not(.lyr):not(.qmode) .np-art { transform: scale(.8); box-shadow: 0 8px 26px rgba(0,0,0,.3); }
+  .np:not(.lyr):not(.qmode) .np-panel { width: calc(100vw - 60px); flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: min(5.2vh, 44px); }
+  .np-meta { gap: 14px; align-items: center; }
+  .np-title { font-size: 20px !important; font-weight: 600 !important; letter-spacing: -.012em; line-height: 1.2; }
+  .np-artist { font-size: 20px !important; opacity: .58 !important; line-height: 1.25; }
+  #npLove, #npMore { width: 30px !important; height: 30px !important; border-radius: 15px; background: rgba(255,255,255,.14) !important; box-shadow: none !important; }
+  #npLove svg, #npMore svg { width: 16px; height: 16px; }
+  #npLove.on { background: rgba(255,255,255,.9) !important; color: #fa2d48; }
+  .np-meta > div:last-child { gap: 10px !important; }
+  .np-progress { margin-top: 26px !important; height: 6px !important; border-radius: 3px; background: rgba(255,255,255,.2) !important; }
+  .np-fill { background: rgba(255,255,255,.72) !important; border-radius: 3px; }
+  .np-times { margin-top: 9px !important; font-size: 12px !important; font-weight: 600; opacity: .5 !important; }
+  .np-ctl { display: grid !important; grid-template-columns: repeat(3, 1fr); justify-items: center; align-items: center; gap: 0 !important; padding: 0 16px; }
+  .np:not(.lyr):not(.qmode) .np-ctl { margin: auto 0 !important; }
+  .np-ctl .ctl { width: 76px !important; height: 76px !important; border-radius: 38px; background: none !important; }
+  .np-ctl .np-play svg { width: 46px !important; height: 46px !important; }
+  .np-ctl .ctl svg.wide { width: 44px !important; height: 30px !important; }
+  .np-ctl .ctl.is-pressed { background: rgba(255,255,255,.12) !important; transform: scale(.86); }
+  .np-vol { margin: 0 !important; gap: 14px; }
+  .np-vol svg { width: 15px !important; height: 15px !important; }
+  .np-tools { display: grid !important; grid-template-columns: repeat(3, 1fr); justify-items: center; margin: min(3.4vh, 28px) 0 0 !important; padding: 0 16px; }
+  .np-tool { width: 46px !important; height: 40px !important; border-radius: 12px !important; background: none !important; box-shadow: none !important; color: rgba(255,255,255,.72) !important; }
+  .np-tool svg { width: 23px !important; height: 23px !important; }
+  .np-tool.on { background: rgba(255,255,255,.9) !important; color: #000 !important; }
+  .np-tool::after { display: none !important; }
+  /* paroles et À suivre : mêmes commandes, plus serrées en bas */
+  .np.lyr .np-inner, .np.qmode .np-inner { padding-bottom: calc(env(safe-area-inset-bottom) + 8px) !important; }
+  .np.lyr .np-panel, .np.qmode .np-panel { width: calc(100vw - 60px) !important; align-self: center; }
+  .np.lyr .np-ctl .ctl, .np.qmode .np-ctl .ctl { width: 64px !important; height: 64px !important; }
+}
+
+/* ======================== v18 : ergonomie (téléphone) ======================== */
+@media (max-width: 760px) {
+  /* marges de 20 px comme sur iPhone */
+  .content { padding-left: 20px !important; padding-right: 20px !important; }
+  /* barre du haut quand on défile : fondu plus franc, le titre reste lisible */
+  .topbar.solid { background: linear-gradient(var(--bg) 0%, var(--bg) 42%, color-mix(in srgb, var(--bg) 78%, transparent) 72%, transparent 100%) !important; height: calc(env(safe-area-inset-top) + 64px) !important; }
+  /* rubriques : le titre suffit (avec sa flèche), pas de « Tout afficher » en plus */
+  .h2-row .see-all { display: none; }
+  .h2[data-go] { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .h2[data-go] .chev { width: 18px; height: 18px; color: var(--text-2); }
+  .h2[data-go].is-pressed { opacity: .55; }
+  .h2 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  /* grandes cartes de l'accueil : on les fait défiler de côté au lieu de les empiler */
+  .hero-row { display: flex !important; gap: 12px !important; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 0 20px 4px; scroll-padding: 0 20px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .hero-row::-webkit-scrollbar { display: none; }
+  .hero { flex: 0 0 calc(100% - 28px); scroll-snap-align: start; height: 176px !important; border-radius: 16px; }
+  /* étagères : défilement de côté aimanté, comme les rayons d'Apple Music */
+  .shelf, .shelf.shelf-6 { margin: 0 -20px !important; padding: 0 20px 4px !important; scroll-padding: 0 20px !important; }
+  .sort-btn .chev-d { transform: none; }
+  .shelf > * { scroll-snap-align: start; }
+  /* zones de toucher confortables (44 px minimum) */
+  .acts button, .icon-btn { min-width: 40px; min-height: 40px; }
+  .pill { min-height: 40px; }
+  /* carte de bienvenue plus compacte */
+  .top-card { padding: 18px !important; gap: 14px !important; }
+}
+
+@media (max-width: 760px) {
+  /* Bibliothèque : liste simple comme sur iPhone (séparateurs qui partent du texte) */
+  .lib-list { background: none !important; border-radius: 0 !important; overflow: visible; }
+  .lib-row { height: 50px !important; padding: 0 2px !important; gap: 16px !important; font-size: 20px !important; border-bottom: 0 !important; position: relative; border-radius: 10px; }
+  .lib-row::after { content: ""; position: absolute; left: 42px; right: 0; bottom: 0; height: .5px; background: var(--line); }
+  .lib-row:last-child::after { display: none; }
+  .lib-row svg { width: 24px !important; height: 24px !important; }
+  .lib-row .chev { width: 15px !important; height: 15px !important; }
+  .lib-row.is-pressed { background: var(--fill) !important; }
+  .content .grid { grid-template-columns: repeat(2, 1fr); gap: 18px 14px; }
+}

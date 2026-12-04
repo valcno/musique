@@ -50,11 +50,50 @@ async function paintMesh() {
   const cols = url ? await coverColors(url) : null;
   if (P.cur !== t) return;
   const set = cols || [[250, 45, 72], [94, 92, 230], [255, 149, 0], [175, 82, 222]];
-  set.forEach((c, i) => mesh.style.setProperty(`--m${i + 1}`, `rgb(${c.join(",")})`));
+  meshFrom = meshNow(); meshCols = set; meshMix = 0; meshKick();
   mesh.classList.add("ready");
 }
+/* 72 × 128 pixels suffisent : le navigateur agrandit l'image en douceur, presque sans effort */
+const meshCv = document.createElement("canvas");
+meshCv.width = 72; meshCv.height = 128;
+mesh.textContent = ""; mesh.appendChild(meshCv);
+const mctx = meshCv.getContext("2d", { alpha: false });
+let meshCols = [[250, 45, 72], [94, 92, 230], [255, 149, 0], [175, 82, 222]], meshFrom = null, meshMix = 1;
+let meshT = Math.random() * 60, meshRaf = 0, meshLast = 0;
+const meshNow = () => meshCols.map((c, i) => (meshFrom && meshMix < 1 ? c.map((v, k) => meshFrom[i][k] + (v - meshFrom[i][k]) * meshMix) : c.slice()));
+function drawMesh() {
+  const W = 72, H = 128, cols = meshNow().map((c) => c.map((v) => Math.round(v)));
+  const t = meshT;
+  mctx.fillStyle = `rgb(${cols[0].map((v) => Math.round(v * 0.45)).join(",")})`;
+  mctx.fillRect(0, 0, W, H);
+  const pts = [
+    [0.22 + 0.22 * Math.sin(t * 0.21), 0.2 + 0.16 * Math.cos(t * 0.17)],
+    [0.8 + 0.18 * Math.cos(t * 0.19), 0.32 + 0.2 * Math.sin(t * 0.23)],
+    [0.25 + 0.22 * Math.cos(t * 0.15), 0.78 + 0.14 * Math.sin(t * 0.2)],
+    [0.75 + 0.2 * Math.sin(t * 0.18), 0.7 + 0.18 * Math.cos(t * 0.22)],
+  ];
+  pts.forEach(([x, y], i) => {
+    const g = mctx.createRadialGradient(x * W, y * H, 0, x * W, y * H, W * 0.95);
+    g.addColorStop(0, `rgba(${cols[i].join(",")},.95)`); g.addColorStop(1, `rgba(${cols[i].join(",")},0)`);
+    mctx.fillStyle = g; mctx.fillRect(0, 0, W, H);
+  });
+}
+function meshLoop(now) {
+  meshRaf = 0;
+  const moving = mesh.classList.contains("moving");
+  if (!moving && meshMix >= 1) { drawMesh(); return; }
+  if (now - meshLast >= 32) { // 30 images par seconde suffisent pour un mouvement aussi lent
+    const dt = meshLast ? Math.min(100, now - meshLast) : 16; meshLast = now;
+    if (moving) meshT += dt / 1000 * 0.55;
+    if (meshMix < 1) meshMix = Math.min(1, meshMix + dt / 1100);
+    drawMesh();
+  }
+  meshRaf = requestAnimationFrame(meshLoop);
+}
+function meshKick() { if (!meshRaf) { meshLast = 0; meshRaf = requestAnimationFrame(meshLoop); } }
+drawMesh();
 document.addEventListener("trackchange", () => setTimeout(paintMesh, 60));
-const syncMesh = () => mesh.classList.toggle("moving", !audio.paused && $("#np").classList.contains("open") && !document.hidden);
+const syncMesh = () => { mesh.classList.toggle("moving", !audio.paused && $("#np").classList.contains("open") && !document.hidden); meshKick(); };
 for (const ev of ["play", "pause", "playing"]) audio.addEventListener(ev, syncMesh);
 document.addEventListener("visibilitychange", syncMesh);
 new MutationObserver(syncMesh).observe($("#np"), { attributes: true, attributeFilter: ["class"] });
