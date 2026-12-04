@@ -1120,7 +1120,7 @@ button, a, .row, .card, .lib-row, .chip, .pill, .ctl, .genre-tile, .hero, .nq-ro
 .content .shelf { contain-intrinsic-size: auto 240px; }
 .content .tracks .row:not(.head) { contain-intrinsic-size: auto 56px; }
 .content .grid > .card, .content .album-grid > * { contain-intrinsic-size: auto 220px; }
-.card, .row, .nq-row, .lib-row { contain: layout style; }
+/* (v19) plus de « contain » sur les cartes/lignes : ils passaient au-dessus des barres fixes */
 img { -webkit-user-drag: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
@@ -1398,4 +1398,55 @@ img { -webkit-user-drag: none; }
   .lib-row .chev { width: 15px !important; height: 15px !important; }
   .lib-row.is-pressed { background: var(--fill) !important; }
   .content .grid { grid-template-columns: repeat(2, 1fr); gap: 18px 14px; }
+}
+
+/* ======================== v19 : rien ne sort de l'écran, rien ne se chevauche ======================== */
+@media (max-width: 760px) {
+  /* le lecteur occupe exactement l'écran visible */
+  .np-inner { height: 100dvh !important; max-height: 100dvh; box-sizing: border-box; }
+  /* vue principale : la pochette se réduit si l'écran est court, les commandes restent visibles */
+  .np:not(.lyr):not(.qmode) .np-art { width: min(calc(100vw - 60px), 47vh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 420px)) !important; }
+  .np:not(.lyr):not(.qmode) .np-panel { padding-top: min(4.4vh, 40px) !important; }
+  .np-panel { flex-shrink: 0; }
+  /* paroles : l'espace avant/après le texte ne gonfle plus la zone (avant il poussait les boutons dehors) */
+  .np.lyr .lyrics-big { flex: 1 1 0 !important; min-height: 0 !important; height: auto !important; padding: 0 4px !important; overflow-y: auto; overscroll-behavior: contain; }
+  .np.lyr .lyrics-big::before { content: ""; display: block; height: 18vh; }
+  .np.lyr .lyrics-big::after { content: ""; display: block; height: 32vh; }
+  .np.lyr .np-panel, .np.qmode .np-panel { flex: 0 0 auto !important; }
+  .np.lyr .np-head, .np.qmode .np-head { flex: none; }
+  /* À suivre : l'en-tête défile avec la liste, les titres ne passent plus par-dessus les sons */
+  .nq-bar { position: relative !important; top: auto !important; }
+  /* titres longs : coupés proprement */
+  .lyrics-big .ly { overflow-wrap: anywhere; }
+  .lyrics-big.synced .ly.on { transform: scale(1.03); }
+  .lyrics-big .ly-note { margin: 0 0 22px; }
+}
+@media (max-width: 760px) and (max-height: 700px) {
+  .np-title, .np-artist { font-size: 18px !important; }
+  .np-ctl .ctl { width: 64px !important; height: 64px !important; }
+  .np-progress { margin-top: 18px !important; }
+  .np-tools { margin-top: 10px !important; }
+  .np.lyr .np-ctl, .np.qmode .np-ctl { margin: 4px 0 6px !important; }
+}
+/* barres du bas, menus et notifications : verre plus dense (le texte derrière ne se lit plus à travers) */
+:root { --lg-solid: rgba(248, 248, 250, .82); --lg-solid-blur: blur(30px) saturate(180%); }
+@media (prefers-color-scheme: dark) { :root { --lg-solid: rgba(28, 28, 31, .8); } }
+@media (max-width: 760px) {
+  .tabbar, .player, .toast, .menu > *, .modal .sheet {
+    background: var(--lg-solid) !important;
+    backdrop-filter: var(--lg-solid-blur) !important; -webkit-backdrop-filter: var(--lg-solid-blur) !important;
+  }
+  /* fondu derrière le mini-lecteur et les onglets, comme sur iPhone */
+  body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 38; pointer-events: none;
+    height: calc(var(--tb-bottom) + 150px);
+    background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 70%, transparent) 45%, var(--bg) 100%); }
+  body.no-player::after { height: calc(var(--tb-bottom) + 84px); }
+}
+/* barre du haut : le fond apparaît en fondu (opacité) au lieu d'un changement brusque de dégradé */
+@media (max-width: 760px) {
+  .topbar, .topbar.solid { background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border-bottom-color: transparent !important; }
+  .topbar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(env(safe-area-inset-top) + 76px); z-index: -1; pointer-events: none;
+    background: linear-gradient(var(--bg) 0%, var(--bg) 45%, color-mix(in srgb, var(--bg) 80%, transparent) 70%, transparent 100%);
+    opacity: 0; transition: opacity .22s ease; }
+  .topbar.solid::before { opacity: 1; }
 }
