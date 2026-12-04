@@ -1494,3 +1494,25 @@ img { -webkit-user-drag: none; }
   .menu > .menu-cancel { color: var(--text) !important; font-weight: 600 !important; min-height: 56px !important; }
 }
 @media (max-width: 760px) { .pill { white-space: nowrap; padding: 0 12px !important; } .pill svg { flex: none; } }
+
+/* ======================== v21 : boutons sans cercle, juste l'icône (comme Apple Music) ======================== */
+@media (max-width: 760px) {
+  .np .np-love, #npLove, #npMore, #npHeadLove, #npHeadMore {
+    background: none !important; box-shadow: none !important; border: 0 !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+    width: 36px !important; height: 36px !important; color: rgba(255, 255, 255, .92) !important;
+  }
+  .np .np-love::after, .np .np-love::before { display: none !important; }
+  #npLove svg, #npMore svg, #npHeadLove svg, #npHeadMore svg { width: 22px !important; height: 22px !important; }
+  #npMore svg, #npHeadMore svg { width: 24px !important; height: 24px !important; }
+  /* favori actif : cœur plein rouge, sans pastille */
+  #npLove.on, #npHeadLove.on { background: none !important; color: #ff375f !important; }
+  .np .np-love.is-pressed, .np .np-love:active { background: none !important; opacity: .5; transform: scale(.88); }
+  /* outils du bas (paroles, AirPlay, À suivre) : l'outil actif s'allume, les autres restent atténués */
+  .np-tool, .np-tool.on { background: none !important; box-shadow: none !important; }
+  .np-tool { color: rgba(255, 255, 255, .55) !important; }
+  .np-tool.on { color: #fff !important; }
+  .np-tool svg { width: 25px !important; height: 25px !important; }
+  /* boutons ronds sur les pochettes */
+  .round { background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
+}

@@ -1470,7 +1470,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 20;
+const APP_VERSION = 21;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
