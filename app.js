@@ -408,7 +408,11 @@ function restoreSession() {
   if (!q.length) return;
   P.queue = q; P.pos = Math.min(Math.max(0, s.pos), q.length - 1);
   const src = sourceFor(P.cur);
-  if (src) { curSrc = src; audio.src = src; audio.preload = "metadata"; }
+  if (src) {
+    curSrc = src; audio.src = src; audio.preload = "metadata";
+    const pos = S.get("pos", null);
+    if (pos && pos.id === P.cur.id && pos.t > 2) audio.addEventListener("loadedmetadata", () => { if (pos.t < audio.duration - 2) { audio.currentTime = pos.t; tick(); } }, { once: true });
+  }
   updateNowPlaying(); renderQueue();
 }
 
@@ -500,11 +504,26 @@ function qItem(t, i, now) {
 
 /* ======================== Rendu des pages ======================== */
 const content = $("#content");
+const ROOTS = new Set(["home", "browse", "radio", "rapfr", "library", "find"]);
+let navDir = "tab", navDepth = history.state?.depth || 0, pendingScroll = null;
 function go(r, push = true) {
+  if (r === route && push) { content.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (push) history.replaceState({ ...(history.state || {}), r: route, scroll: content.scrollTop, depth: navDepth }, "", location.hash || "#" + encodeURIComponent(route));
+  navDir = ROOTS.has(r.split(":")[0]) ? "tab" : "fwd";
+  if (!push) navDir = "none";
   route = r; selected = null;
-  if (push) history.pushState({ r }, "", "#" + encodeURIComponent(r));
+  if (push) { navDepth = ROOTS.has(r.split(":")[0]) ? 0 : navDepth + 1; history.pushState({ r, depth: navDepth }, "", "#" + encodeURIComponent(r)); }
+  S.set("lastRoute", r);
+  pendingScroll = push ? 0 : null;
   render();
-  content.scrollTop = 0;
+}
+function goBack() {
+  if (navDepth > 0 && history.state?.depth > 0) history.back();
+  else {
+    const b = route.split(":")[0];
+    const root = ["iartist", "ialbum", "rapfrtop"].includes(b) ? "rapfr" : b === "search" ? "find" : ["recent", "artists", "albums", "songs", "loved", "album", "artist", "pl", "pls"].includes(b) ? "library" : "home";
+    navDir = "back"; route = root; navDepth = 0; history.replaceState({ r: root, depth: 0 }, "", "#" + root); pendingScroll = 0; render();
+  }
 }
 function setActiveNav() {
   const base = route.split(":")[0];
@@ -532,7 +551,10 @@ async function render() {
     const html = await page(arg, token);
     if (token !== renderToken || html == null) return;
     const refocus = document.activeElement?.id === "findInput";
-    content.innerHTML = `<div class="page">${html}</div>`;
+    content.innerHTML = `<div class="page ${skeletonShown ? "enter-fade" : "enter-" + navDir}">${html}</div>`;
+    skeletonShown = false;
+    if (pendingScroll != null) { content.scrollTop = pendingScroll; pendingScroll = null; }
+    document.dispatchEvent(new CustomEvent("pagerendered"));
     if (refocus) { const f = $("#findInput"); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); } }
   } catch (e) {
     console.error(e);
@@ -541,7 +563,8 @@ async function render() {
   }
   for (const r of $$(".row[data-id]")) markRow(r);
 }
-const loading = (title) => { content.innerHTML = `<div class="page"><h1 class="h1">${esc(title)}</h1><div class="grid">${Array.from({ length: 12 }, () => `<div class="card"><div class="card-art skeleton"></div><div class="card-title skeleton" style="height:12px;width:70%;border-radius:4px;margin-top:10px"></div></div>`).join("")}</div></div>`; };
+let skeletonShown = false;
+const loading = (title) => { skeletonShown = true; content.innerHTML = `<div class="page enter-${navDir}"><h1 class="h1">${esc(title)}</h1><div class="grid">${Array.from({ length: 12 }, () => `<div class="card"><div class="card-art skeleton"></div><div class="card-title skeleton" style="height:12px;width:70%;border-radius:4px;margin-top:10px"></div></div>`).join("")}</div></div>`; };
 
 function emptyState(icon, title, text, extra = "") {
   return `<div class="empty">${ico(icon, "big")}<b>${esc(title)}</b><p>${text}</p>${extra}</div>`;
@@ -828,16 +851,20 @@ function refreshSidebarCounts() { renderSidebar(); }
 
 /* ======================== Menus, fenêtres, toasts ======================== */
 const menu = $("#menu");
-function openMenu(x, y, entries) {
-  menu.innerHTML = entries.map((e) => (e === "-" ? "<hr>" : e.label ? `<div class="menu-label">${esc(e.label)}</div>` : `<button class="${e.danger ? "danger" : ""}">${e.icon ? ico(e.icon) : `<svg></svg>`}${esc(e.text)}</button>`)).join("");
+function openMenu(x, y, entries, head) {
+  const top = head ? `<div class="menu-head">${artHtml(head)}<div><b>${esc(head.title)}</b><span>${esc(head.artist || "")}</span></div></div>` : "";
+  menu.innerHTML = top + entries.map((e) => (e === "-" ? "<hr>" : e.label ? `<div class="menu-label">${esc(e.label)}</div>` : `<button class="${e.danger ? "danger" : ""}">${e.icon ? ico(e.icon) : `<svg></svg>`}${esc(e.text)}</button>`)).join("") + `<button class="menu-cancel">Annuler</button>`;
+  menu.scrollTop = 0;
   const btns = $$("button", menu);
   entries.filter((e) => e !== "-" && !e.label).forEach((e, i) => btns[i].addEventListener("click", () => { closeMenu(); e.fn(); }));
+  $(".menu-cancel", menu).addEventListener("click", closeMenu);
   menu.classList.add("open");
+  document.body.classList.add("menu-open");
   const r = menu.getBoundingClientRect();
   menu.style.left = Math.min(x, innerWidth - r.width - 8) + "px";
   menu.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
 }
-function closeMenu() { menu.classList.remove("open"); }
+function closeMenu() { if (!menu.classList.contains("open")) return; menu.classList.remove("open"); document.body.classList.remove("menu-open"); }
 function trackMenu(t, x, y, ctx = {}) {
   const l = lib.get(t.id);
   const pls = [...playlists.values()];
@@ -870,7 +897,7 @@ function trackMenu(t, x, y, ctx = {}) {
   }
   if (ctx.pl) { e.push("-"); e.push({ text: "Retirer de la playlist", icon: "close", fn: () => removeFromPlaylist(ctx.pl, t.id) }); }
   if (l) { e.push({ text: "Chercher la pochette et les infos", icon: "album", fn: () => fixCover(l, true) }); e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "close", danger: true, fn: () => deleteTracks([l]) }); }
-  openMenu(x, y, e);
+  openMenu(x, y, e, t);
 }
 function albumMenu(key, x, y) {
   const a = albums().find((z) => z.key === key);
@@ -897,11 +924,17 @@ function playlistMenu(id, x, y) {
 }
 
 let modalClosable = true;
+let modalTok = 0;
 function openModal(html, closable = true) {
-  const m = $("#modal"); m.innerHTML = html; m.classList.add("open"); modalClosable = closable;
+  modalTok++;
+  const m = $("#modal"); m.innerHTML = html; void m.offsetWidth; m.classList.add("open"); modalClosable = closable;
   return m;
 }
-function closeModal() { $("#modal").classList.remove("open"); $("#modal").innerHTML = ""; }
+function closeModal() {
+  const m = $("#modal"), t = ++modalTok;
+  m.classList.remove("open");
+  setTimeout(() => { if (t === modalTok) m.innerHTML = ""; }, 300);
+}
 function ask({ title, value = "", ok = "OK", danger, text }) {
   return new Promise((res) => {
     const m = openModal(`<div class="sheet"><h3>${esc(title)}</h3>${text ? `<p class="sub" style="margin:-6px 0 4px;line-height:1.45">${esc(text)}</p>` : `<input type="text" value="${esc(value)}" maxlength="80">`}
@@ -1075,8 +1108,8 @@ $("#queue").addEventListener("click", (e) => {
   const it = e.target.closest("[data-qi]");
   if (it && +it.dataset.qi >= 0) { P.pos = +it.dataset.qi; loadCurrent(true); }
 });
-const openNP = () => { if (!P.cur) return; $("#np").classList.add("open"); $("#np").setAttribute("aria-hidden", "false"); };
-const closeNP = () => { $("#np").classList.remove("open"); $("#np").setAttribute("aria-hidden", "true"); };
+const openNP = () => { if (!P.cur) return; closeMenu(); $("#np").classList.add("open"); document.body.classList.add("np-open"); $("#np").setAttribute("aria-hidden", "false"); };
+const closeNP = () => { $("#np").classList.remove("open"); document.body.classList.remove("np-open"); $("#np").setAttribute("aria-hidden", "true"); };
 $("#lcdArt").onclick = openNP; $("#npClose").onclick = closeNP;
 $("#lcdMore").onclick = (e) => { if (P.cur) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(P.cur, r.left - 100, r.bottom + 6); } };
 $("#npLove").onclick = () => { const l = P.cur && lib.get(P.cur.id); if (l) toggleLove(l); else if (P.cur) { downloadItem(P.cur).then((t) => t && toggleLove(t)); } };
@@ -1084,6 +1117,8 @@ $("#npLove").onclick = () => { const l = P.cur && lib.get(P.cur.id); if (l) togg
 audio.addEventListener("play", setPlayIcons);
 audio.addEventListener("pause", setPlayIcons);
 audio.addEventListener("timeupdate", tick);
+let lastPosSave = 0;
+audio.addEventListener("timeupdate", () => { if (P.cur && Date.now() - lastPosSave > 4000) { lastPosSave = Date.now(); S.set("pos", { id: P.cur.id, t: audio.currentTime }); } });
 audio.addEventListener("durationchange", tick);
 audio.addEventListener("progress", tick);
 audio.addEventListener("ended", () => next(true));
@@ -1120,7 +1155,13 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("click", (e) => { if (!menu.contains(e.target)) closeMenu(); });
 document.addEventListener("scroll", closeMenu, true);
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" && modalClosable) closeModal(); });
-window.addEventListener("popstate", (e) => { route = e.state?.r || decodeURIComponent(location.hash.slice(1)) || "home"; render(); });
+window.addEventListener("popstate", (e) => {
+  const r = e.state?.r || decodeURIComponent(location.hash.slice(1)) || "home";
+  const d = e.state?.depth || 0;
+  navDir = d < navDepth || ROOTS.has(r.split(":")[0]) ? "back" : "fwd";
+  navDepth = d; route = r; pendingScroll = e.state?.scroll || 0;
+  closeMenu(); render();
+});
 
 // Glisser-déposer
 let dragDepth = 0;
@@ -1161,8 +1202,9 @@ window.addEventListener("DOMContentLoaded", async function init() {
   renderSidebar();
   restoreSession();
   setPlayIcons();
-  route = decodeURIComponent(location.hash.slice(1)) || "home";
-  history.replaceState({ r: route }, "", "#" + encodeURIComponent(route));
+  route = decodeURIComponent(location.hash.slice(1)) || S.get("lastRoute", "home") || "home";
+  navDepth = ROOTS.has(route.split(":")[0]) ? 0 : 1;
+  history.replaceState({ r: route, depth: navDepth }, "", "#" + encodeURIComponent(route));
   if (route.startsWith("search:")) $("#search").value = route.slice(7);
   render();
   setTimeout(autoCovers, 3000);

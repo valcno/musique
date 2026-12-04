@@ -115,6 +115,7 @@
       </div>
     </header>
 
+    <div class="topbar" id="topbar"><button class="tb-back" id="tbBack" aria-label="Retour"><svg><use href="#i-chev"/></svg><span>Retour</span></button><div class="tb-title" id="tbTitle"></div></div>
     <main class="content" id="content"></main>
   </div>
 
@@ -122,7 +123,7 @@
   <aside class="queue" id="queue" aria-hidden="true">
     <div class="queue-head">
       <div class="queue-tabs"><b>À suivre</b></div>
-      <button class="link-btn" id="clearQueue">Effacer</button>
+      <span class="qh-btns"><button class="link-btn" id="clearQueue">Effacer</button><button class="link-btn sheet-done">OK</button></span>
     </div>
     <div class="queue-now" id="queueNow"></div>
     <div class="queue-sub">Ensuite</div>
@@ -142,7 +143,7 @@
 <!-- Paroles en panneau -->
 <aside class="queue lyr-panel" id="lyrPanel" aria-hidden="true">
   <div class="queue-head"><div class="queue-tabs"><b>Paroles</b> <span class="sub" id="lyrSrc"></span></div>
-    <div class="ly-off" id="lyrOffset" hidden title="Décaler les paroles si elles sont en avance ou en retard"><button id="lyrLate">−</button><span id="lyrOffVal">0,0 s</span><button id="lyrEarly">+</button></div></div>
+    <div class="ly-off" id="lyrOffset" hidden title="Décaler les paroles si elles sont en avance ou en retard"><button id="lyrLate">−</button><span id="lyrOffVal">0,0 s</span><button id="lyrEarly">+</button></div><button class="link-btn sheet-done">OK</button></div>
   <div class="lyrics" id="lyrSide"></div>
 </aside>
 
@@ -178,6 +179,7 @@
 </div>
 
 <div class="drop" id="drop"><div class="drop-card"><svg><use href="#i-import"/></svg><b>Dépose tes morceaux ici</b><span>MP3, M4A, FLAC, WAV, OGG — ils restent sur ton ordinateur</span></div></div>
+<div class="sheet-back" id="sheetBack"></div>
 <div class="menu" id="menu" role="menu"></div>
 <div class="toast" id="toast"></div>
 <div class="modal" id="modal"></div>
@@ -187,5 +189,6 @@
 <script src="app.js"></script>
 <script src="rapfr.js"></script>
 <script src="lyrics.js"></script>
+<script src="motion.js"></script>
 </body>
 </html>
