@@ -97,11 +97,27 @@ const ico = (n, cls = "") => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 
 /* ======================== Catalogue gratuit (Audius) ======================== */
 const apiCache = new Map();
+const API_STORE = "musique-api";
+const apiStore = () => (self.caches ? caches.open(API_STORE) : Promise.reject(new Error("no cache")));
+async function apiRead(url) {
+  try { const r = await (await apiStore()).match(url); return r ? await r.json() : null; } catch (_) { return null; }
+}
+function apiWrite(url, d) { apiStore().then((c) => c.put(url, new Response(JSON.stringify({ t: Date.now(), d }), { headers: { "content-type": "application/json" } }))).catch(() => {}); }
 async function api(path, params = {}) {
   const q = new URLSearchParams({ ...params, app_name: APP });
   const url = `${API}${path}?${q}`;
   if (apiCache.has(url)) return apiCache.get(url);
-  const p = fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => j.data);
+  const net = () => fetch(url).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((j) => { apiWrite(url, j.data); return j.data; });
+  const p = (async () => {
+    const hit = await apiRead(url);
+    const age = hit ? Date.now() - hit.t : Infinity;
+    if (hit && age < 3 * 864e5) {
+      // déjà en mémoire du téléphone : on l'affiche tout de suite, on rafraîchit derrière si c'est vieux
+      if (age > 20 * 60e3) net().then((d) => apiCache.set(url, Promise.resolve(d))).catch(() => {});
+      return hit.d;
+    }
+    return net();
+  })();
   apiCache.set(url, p);
   p.catch(() => apiCache.delete(url));
   return p;
@@ -481,6 +497,12 @@ function updateNowPlaying() {
 function markRow(r) {
   const playing = P.cur && r.dataset.id === P.cur.id;
   r.classList.toggle("playing", !!playing);
+  const art = r.querySelector(".t-art");
+  if (art) {
+    const q = art.querySelector(".eq-ov");
+    if (playing && !q) art.insertAdjacentHTML("beforeend", `<span class="eq-ov"><span class="eq ${audio.paused ? "paused" : ""}"><i></i><i></i><i></i><i></i></span></span>`);
+    else if (!playing && q) q.remove();
+  }
   const n = r.querySelector(".idx .n");
   if (n) n.innerHTML = playing ? `<span class="eq ${audio.paused ? "paused" : ""}"><i></i><i></i><i></i><i></i></span>` : esc(n.dataset.n || "");
 }
@@ -544,15 +566,17 @@ function qItem(t, i, now) {
 const content = $("#content");
 const ROOTS = new Set(["home", "browse", "radio", "rapfr", "library", "find"]);
 let navDir = "tab", navDepth = history.state?.depth || 0, pendingScroll = null;
+const tabScroll = {};
 function go(r, push = true) {
   if (r === route && push) { content.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (ROOTS.has(route.split(":")[0])) tabScroll[route] = content.scrollTop;
   if (push) history.replaceState({ ...(history.state || {}), r: route, scroll: content.scrollTop, depth: navDepth }, "", location.hash || "#" + encodeURIComponent(route));
   navDir = ROOTS.has(r.split(":")[0]) ? "tab" : "fwd";
   if (!push) navDir = "none";
   route = r; selected = null;
   if (push) { navDepth = ROOTS.has(r.split(":")[0]) ? 0 : navDepth + 1; history.pushState({ r, depth: navDepth }, "", "#" + encodeURIComponent(r)); }
   S.set("lastRoute", r);
-  pendingScroll = push ? 0 : null;
+  pendingScroll = push ? (ROOTS.has(r.split(":")[0]) ? tabScroll[r] || 0 : 0) : null;
   render();
 }
 function goBack() {
@@ -725,14 +749,24 @@ function pageRadio() {
         <div class="card-btns" style="left:auto;right:12px"><button class="round" data-station="${esc(g)}">${ico("play")}</button></div></div>
         <div class="card-title">Station ${esc(l)}</div><div class="card-sub">En continu</div></div>`; }).join("")}</div>`;
 }
+function warmStation(g) { trending(g, 50, "week").catch(() => {}); trending(g, 50, "month").catch(() => {}); }
 async function startStation(g) {
-  toast("Lancement de la station…", "radio");
+  const slow = setTimeout(() => toast("Lancement de la station…", "radio"), 350);
+  const week = trending(g, 50, "week"), month = trending(g, 50, "month").catch(() => []);
   try {
-    const [w, m] = await Promise.all([trending(g, 50, "week"), trending(g, 50, "month").catch(() => [])]);
-    const seen = new Set(); const all = [...w, ...m].filter((t) => !seen.has(t.id) && seen.add(t.id));
-    if (!all.length) { toast("Station vide pour le moment"); return; }
-    playList(shuffleArr(all), 0);
-  } catch { toast("Impossible de lancer la station"); }
+    let first = await week.catch(() => []);
+    if (!first.length) first = await month;
+    clearTimeout(slow);
+    if (!first.length) { toast("Station vide pour le moment"); return; }
+    playList(shuffleArr(first.slice()), 0);
+    const station = P.queue;
+    month.then((more) => {
+      if (P.queue !== station) return; // on a lancé autre chose entre-temps
+      const seen = new Set(P.queue.map((t) => t.id));
+      const add = shuffleArr(more.filter((t) => !seen.has(t.id)));
+      if (add.length) { P.queue.push(...add); renderQueue(); saveSession(); }
+    });
+  } catch { clearTimeout(slow); toast("Impossible de lancer la station"); }
 }
 function pageStation() { return pageRadio(); }
 
@@ -1081,7 +1115,7 @@ content.addEventListener("click", (e) => {
   const pm = el.closest("[data-plmenu]"); if (pm) { const r = pm.getBoundingClientRect(); return playlistMenu(pm.dataset.plmenu, r.left, r.bottom + 4); }
   const pa = el.closest("[data-playalbum]"); if (pa) { e.stopPropagation(); const a = albums().find((x) => x.key === pa.dataset.playalbum); if (a) playList(a.tracks); return; }
   const prp = el.closest("[data-playrpl]"); if (prp) { e.stopPropagation(); api(`/playlists/${encodeURIComponent(prp.dataset.playrpl)}/tracks`).then((d) => playList(d.filter(usable).map(fromAudius))).catch(() => toast("Lecture impossible")); return; }
-  const st = el.closest("[data-station]"); if (st) return startStation(st.dataset.station);
+  const st = el.closest("[data-station]"); if (st) { st.classList.add("starting"); setTimeout(() => st.classList.remove("starting"), 900); return startStation(st.dataset.station); }
   const gn = el.closest("[data-genre]"); if (gn) { browseGenre = gn.dataset.genre; return render(); }
   const sb = el.closest("[data-stab]"); if (sb) { searchTab = sb.dataset.stab; return render(); }
   const sc = el.closest("[data-searchcat]"); if (sc) return searchFor(sc.dataset.searchcat, "cat");
@@ -1100,11 +1134,13 @@ content.addEventListener("click", (e) => {
   if (ov) { const row = ov.closest(".row"); return playList(lists[row.dataset.list], +row.dataset.i); }
   const op = el.closest("[data-open]"); if (op) return go(op.dataset.open);
   const row = el.closest(".row[data-i]");
-  if (row) { for (const r of $$(".row.sel")) r.classList.remove("sel"); row.classList.add("sel"); selected = row; }
-});
-content.addEventListener("dblclick", (e) => {
-  const row = e.target.closest(".row[data-i]");
-  if (row && !e.target.closest("button, a")) playList(lists[row.dataset.list], +row.dataset.i);
+  if (row && !el.closest("button, a, input")) {
+    for (const r of $$(".row.sel")) r.classList.remove("sel");
+    row.classList.add("sel"); selected = row;
+    // déjà en cours : on reprend (et sur téléphone on ouvre le lecteur), sinon on lance
+    if (P.cur && P.cur.id === row.dataset.id) { if (audio.paused) safePlay(); else if (matchMedia("(max-width: 760px)").matches) openNP(); return; }
+    playList(lists[row.dataset.list], +row.dataset.i);
+  }
 });
 content.addEventListener("contextmenu", (e) => {
   const host = e.target.closest("[data-ctx='album']");
@@ -1266,6 +1302,14 @@ window.addEventListener("drop", async (e) => {
 });
 
 /* ======================== Démarrage ======================== */
+function warmTabs() {
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+  idle(() => {
+    trending("", 30).catch(() => {}); trendingPlaylists().catch(() => {}); trending(browseGenre, 60).catch(() => {});
+    if (typeof rapCharts === "function") rapCharts().catch(() => {});
+    GENRES.filter(([g]) => g).slice(0, 8).forEach(([g], i) => setTimeout(() => trending(g, 50, "week").catch(() => {}), 1500 + i * 400));
+  });
+}
 window.addEventListener("DOMContentLoaded", async function init() {
   setVolume(S.get("volume", 0.8));
   updateModes();
@@ -1285,5 +1329,6 @@ window.addEventListener("DOMContentLoaded", async function init() {
   if (route.startsWith("search:")) $("#search").value = route.slice(7);
   render();
   setTimeout(autoCovers, 3000);
+  setTimeout(warmTabs, 1200);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
 });

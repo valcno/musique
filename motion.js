@@ -222,3 +222,15 @@ window.addEventListener("keydown", (e) => { if (e.key === "Escape") document.bod
 /* -------- Reprise : la barre se met à jour au premier affichage -------- */
 if (content.firstElementChild) updateTopbar();
 for (const b of $$(".sheet-done")) b.addEventListener("click", () => closeSidePanels());
+
+/* -------- Stations : on commence à charger dès que le doigt touche la carte -------- */
+content.addEventListener("pointerdown", (e) => {
+  const st = e.target.closest("[data-station]");
+  if (st && typeof warmStation === "function") warmStation(st.dataset.station);
+}, { passive: true });
+/* -------- Onglets : réaction immédiate au toucher -------- */
+$("#tabbar").addEventListener("pointerdown", (e) => {
+  const a = e.target.closest("a[data-route]");
+  if (!a) return;
+  for (const t of $$("#tabbar a")) t.classList.toggle("active", t === a);
+}, { passive: true });
