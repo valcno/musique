@@ -26,7 +26,7 @@ $("#npHeadMore").addEventListener("click", (e) => { if (P.cur) { const r = e.cur
 function nqRow(t, i, past) {
   const c = coverOf(t);
   return `<div class="nq-wrap${past ? " past" : ""}" data-qi="${i}"><div class="nq-row">
-    <div class="nq-art">${c ? `<img src="${esc(c)}" alt="" loading="lazy" draggable="false">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`}</div>
+    <div class="nq-art">${c ? `<img src="${esc(c)}" alt="" loading="lazy" decoding="async" draggable="false">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`}</div>
     <div class="nq-txt"><div class="nq-t">${esc(t.title)}</div><div class="nq-a">${esc(t.artist || "")}</div></div>
     ${past ? "" : `<button class="nq-grip" aria-label="Déplacer"><svg><use href="#i-grip"/></svg></button>`}
   </div></div>`;

@@ -831,7 +831,7 @@ img { -webkit-user-drag: none; }
   --lg-shadow: 0 8px 30px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .08);
   --lg-blur: blur(14px) saturate(190%) brightness(1.06);
   --lg-lens: rgba(0, 0, 0, .06);
-  --tb-bottom: max(6px, calc(env(safe-area-inset-bottom) - 14px));
+  --tb-bottom: max(4px, calc(env(safe-area-inset-bottom) - 26px));
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -1066,3 +1066,60 @@ button, a, .row, .card, .lib-row, .chip, .pill, .ctl, .genre-tile, .hero, .nq-ro
 .nudge-l svg { animation: nudgeL .34s cubic-bezier(.3, 1.4, .5, 1); }
 @keyframes iconPop { 40% { transform: scale(1.28); } }
 .pop svg { animation: iconPop .36s cubic-bezier(.3, 1.5, .5, 1); }
+
+/* ======================== v13 : menu façon Apple Music, plus fluide ======================== */
+/* rangée d'actions rapides en haut du menu */
+.menu-quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px; }
+.menu .menu-quick button.mq { height: auto; flex-direction: column; justify-content: center; gap: 6px; padding: 10px 4px 9px; border-radius: 10px; background: var(--fill); font-size: 12px; font-weight: 500; text-align: center; }
+.menu .menu-quick button.mq svg { width: 22px; height: 22px; color: var(--text); }
+.menu .menu-quick button.mq.on svg { color: var(--accent); }
+.menu .menu-quick button.mq:hover { background: var(--fill-2); color: inherit; }
+.menu .menu-quick button.mq:hover svg { color: var(--text); }
+.menu button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) {
+  .menu-quick { padding: 10px 10px 8px; gap: 8px; border-bottom: 0 !important; }
+  .menu .menu-quick button.mq { height: 74px; border-radius: 14px; font-size: 13px; background: rgba(127,127,127,.14); }
+  .menu .menu-quick button.mq.is-pressed { transform: scale(.94); background: rgba(127,127,127,.26) !important; }
+  .menu { max-height: calc(100vh - env(safe-area-inset-top) - 30px); overflow-y: auto; overscroll-behavior: contain; }
+}
+/* sur téléphone, les icônes du menu à droite comme sur iPhone */
+@media (max-width: 760px) {
+  .menu > button:not(.menu-cancel) { flex-direction: row-reverse; justify-content: space-between; }
+  .menu > button:not(.menu-cancel) svg { color: var(--text); }
+  .menu > button.danger svg { color: var(--accent); }
+}
+/* choisir une playlist */
+.modal .sheet.pl-pick { padding: 0; overflow: hidden; display: flex; flex-direction: column; max-height: min(560px, 80vh); }
+.pp-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 10px; }
+.pp-head h3 { margin: 0; font-size: 17px; }
+.pp-x { color: var(--accent); font-weight: 650; font-size: 16px; padding: 4px 2px; }
+.pp-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 10px; }
+.pp-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border-radius: 12px; text-align: left; }
+.pp-row:hover, .pp-row.is-pressed { background: var(--fill); }
+.pp-art { width: 46px; height: 46px; flex: none; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--fill-2); color: var(--accent); }
+.pp-art img { width: 100%; height: 100%; object-fit: cover; }
+.pp-art svg { width: 22px; height: 22px; }
+.pp-new .pp-name { color: var(--accent); }
+.pp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-name small { color: var(--text-2); font-size: 12px; font-weight: 400; margin-top: 2px; }
+.pp-ok { width: 20px; height: 20px; color: var(--accent); opacity: 0; transform: scale(.4); transition: opacity .2s, transform .35s cubic-bezier(.3, 1.5, .5, 1); }
+.pp-row.has .pp-ok { opacity: 1; transform: none; }
+@media (max-width: 760px) {
+  .modal:has(.pl-pick) { place-items: end center; }
+  .modal .sheet.pl-pick { width: calc(100vw - 16px); margin-bottom: calc(env(safe-area-inset-bottom) + 8px); border-radius: 26px; max-height: 72vh; transform: translateY(105%); transition: transform .45s var(--ease-ios); }
+  .modal.open .sheet.pl-pick { transform: none; }
+  .pp-row { padding: 8px 10px; }
+  .pp-art { width: 52px; height: 52px; }
+}
+/* lecteur : bouton « … » à côté du favori */
+#npMore { width: 34px; height: 34px; }
+@media (min-width: 761px) { #npLove, #npMore { width: 34px; height: 34px; } }
+
+/* --- fluidité : le navigateur saute le dessin de ce qui est hors de l'écran --- */
+.content .shelf, .content .tracks .row:not(.head), .content .album-grid > *, .content .grid > .card { content-visibility: auto; }
+.content .shelf { contain-intrinsic-size: auto 240px; }
+.content .tracks .row:not(.head) { contain-intrinsic-size: auto 56px; }
+.content .grid > .card, .content .album-grid > * { contain-intrinsic-size: auto 220px; }
+.card, .row, .nq-row, .lib-row { contain: layout style; }
+img { -webkit-user-drag: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

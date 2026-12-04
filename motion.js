@@ -314,4 +314,4 @@ const nudge = (el, cls) => el.addEventListener("click", () => { el.classList.rem
 for (const id of ["#nextBtn", "#npNext"]) nudge($(id), "nudge-r");
 for (const id of ["#prevBtn", "#npPrev"]) nudge($(id), "nudge-l");
 // cœur et boutons du lecteur : petit « pop »
-for (const id of ["#npLove", "#npHeadLove", "#npLyr2", "#npQueue", "#npAirplay", "#nqShuffle", "#nqRepeat"]) nudge($(id), "pop");
+for (const id of ["#npLove", "#npMore", "#npHeadLove", "#npLyr2", "#npQueue", "#npAirplay", "#nqShuffle", "#nqRepeat"]) nudge($(id), "pop");

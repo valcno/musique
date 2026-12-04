@@ -77,7 +77,7 @@ function coverOf(t, big) {
 function artHtml(t, big) {
   const u = coverOf(t, big);
   const m = !t.cover && t.coverMirrors?.length ? ` data-m="${esc(t.coverMirrors.join("|"))}"` : "";
-  return u ? `<img src="${esc(u)}" alt="" loading="lazy" draggable="false"${m} onerror="artFail(this)">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`;
+  return u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" draggable="false"${m} onerror="artFail(this)">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`;
 }
 // Les serveurs d'Audius tombent parfois : on essaie les miroirs, puis on met une pochette vide.
 function artFail(img) {
@@ -254,11 +254,11 @@ function setDlUI(id) {
 function dlButton(id) {
   if (downloads.has(id)) return `<button data-dl="${esc(id)}" class="keep" title="Téléchargement…"><span class="dl-ring" data-ring="${esc(id)}" style="--pct:${downloads.get(id)}"></span></button>`;
   const t = lib.get(id);
-  if (t) return `<button data-dl="${esc(id)}" class="keep dl-done" data-act="save" title="Enregistrer le fichier sur l'ordinateur">${ico("check")}</button>`;
+  if (t?.blob) return `<button data-dl="${esc(id)}" class="keep dl-done" data-act="save" title="Enregistrer le fichier sur l'ordinateur">${ico("check")}</button>`;
   return `<button data-dl="${esc(id)}" data-act="dl" title="Télécharger dans la bibliothèque">${ico("down")}</button>`;
 }
 async function downloadItem(item, quiet) {
-  if (!item || !item.remote || item.itunes || lib.has(item.id) || downloads.has(item.id)) return lib.get(item?.id);
+  if (!item || !item.remote || item.itunes || lib.get(item.id)?.blob || downloads.has(item.id)) return lib.get(item?.id);
   downloads.set(item.id, 0); setDlUI(item.id);
   try {
     let last = 0;
@@ -276,6 +276,9 @@ async function downloadItem(item, quiet) {
       coverUrl: cover ? null : item.coverUrl, coverBig: cover ? null : item.coverBig, coverMirrors: cover ? [] : item.coverMirrors,
       added: Date.now(), size: blob.size, fileName: safeName(`${item.artist} - ${item.title}`) + ".mp3",
     };
+    // déjà dans la bibliothèque (sans fichier) : on garde favori, date d'ajout, écoutes
+    const old = lib.get(item.id);
+    if (old) for (const k of ["loved", "lovedAt", "added", "playCount", "lastPlayed"]) if (old[k] != null) t[k] = old[k];
     await saveTrack(t);
     downloads.delete(item.id); setDlUI(item.id);
     swapQueueItem(t);
@@ -289,7 +292,7 @@ async function downloadItem(item, quiet) {
   }
 }
 async function downloadMany(items) {
-  const todo = items.filter((x) => x.remote && !x.itunes && !lib.has(x.id));
+  const todo = items.filter((x) => x.remote && !x.itunes && !lib.get(x.id)?.blob);
   if (!todo.length) { toast("Tout est déjà téléchargé", "check"); return; }
   toast(`Téléchargement de ${todo.length} morceau${todo.length > 1 ? "x" : ""}…`, "down");
   let i = 0;
@@ -299,7 +302,7 @@ async function downloadMany(items) {
 }
 async function saveToDisk(item) {
   let t = lib.get(item.id) || (item.itunes ? findLocalMatch(item) : null);
-  if (!t && item.remote && !item.itunes) t = await downloadItem(item, true);
+  if (!t?.blob && item.remote && !item.itunes) t = await downloadItem(item, true);
   if (!t?.blob) return;
   const a = document.createElement("a");
   a.href = blobUrl(t.blob);
@@ -976,10 +979,11 @@ function refreshSidebarCounts() { renderSidebar(); }
 const menu = $("#menu");
 function openMenu(x, y, entries, head) {
   const top = head ? `<div class="menu-head">${artHtml(head)}<div><b>${esc(head.title)}</b><span>${esc(head.artist || "")}</span></div></div>` : "";
-  menu.innerHTML = top + entries.map((e) => (e === "-" ? "<hr>" : e.label ? `<div class="menu-label">${esc(e.label)}</div>` : `<button class="${e.danger ? "danger" : ""}">${e.icon ? ico(e.icon) : `<svg></svg>`}${esc(e.text)}</button>`)).join("") + `<button class="menu-cancel">Annuler</button>`;
+  const fns = [];
+  const btn = (e, cls = "") => { fns.push(e.fn); return `<button class="${cls}${e.danger ? " danger" : ""}${e.on ? " on" : ""}" data-mi="${fns.length - 1}">${e.icon ? ico(e.icon) : `<svg></svg>`}<span>${esc(e.text)}</span></button>`; };
+  menu.innerHTML = top + entries.map((e) => (e === "-" ? "<hr>" : e.quick ? `<div class="menu-quick">${e.quick.map((q) => btn(q, "mq")).join("")}</div>` : e.label ? `<div class="menu-label">${esc(e.label)}</div>` : btn(e))).join("") + `<button class="menu-cancel">Annuler</button>`;
   menu.scrollTop = 0;
-  const btns = $$("button", menu);
-  entries.filter((e) => e !== "-" && !e.label).forEach((e, i) => btns[i].addEventListener("click", () => { closeMenu(); e.fn(); }));
+  menu.onclick = (ev) => { const b = ev.target.closest("[data-mi]"); if (!b) return; closeMenu(); fns[+b.dataset.mi](); };
   $(".menu-cancel", menu).addEventListener("click", closeMenu);
   menu.classList.add("open");
   document.body.classList.add("menu-open");
@@ -988,30 +992,30 @@ function openMenu(x, y, entries, head) {
   menu.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
 }
 function closeMenu() { if (!menu.classList.contains("open")) return; menu.classList.remove("open"); document.body.classList.remove("menu-open"); }
+/* Menu d'un morceau, comme dans Apple Music :
+   en haut Lire ensuite / Lire en dernier / Favori, puis bibliothèque, playlist, téléchargement, partage… */
 function trackMenu(t, x, y, ctx = {}) {
   const l = lib.get(t.id);
-  const pls = [...playlists.values()];
   const e = [
-    { text: "Lire ensuite", icon: "queue", fn: () => playNext(t) },
-    { text: "Ajouter à la file d'attente", icon: "list", fn: () => addToQueue(t) },
-    "-",
+    { quick: [
+      { text: "Lire ensuite", icon: "next-up", fn: () => playNext(t) },
+      { text: "Lire en dernier", icon: "last-up", fn: () => addToQueue(t) },
+      { text: "Favori", icon: l?.loved ? "heart-f" : "heart", on: !!l?.loved, fn: () => toggleLove(t) },
+    ] },
   ];
-  if (l) {
-    e.push({ text: l.loved ? "Retirer des favoris" : "Ajouter aux favoris", icon: l.loved ? "heart-f" : "heart", fn: () => toggleLove(l) });
-    e.push({ label: "Ajouter à une playlist" });
-    e.push({ text: "Nouvelle playlist…", icon: "plus", fn: () => newPlaylist([l.id]) });
-    for (const p of pls) e.push({ text: p.name, icon: "list", fn: () => addToPlaylist(p, [l.id]) });
-    e.push("-");
-  } else if (t.itunes) {
+  if (!l) e.push({ text: "Ajouter à la bibliothèque", icon: "add-lib", fn: () => addToLibrary(t) });
+  e.push({ text: "Ajouter à une playlist…", icon: "add-pl", fn: () => choosePlaylist([t]) });
+  if (t.remote && !t.itunes && !l?.blob) e.push({ text: "Télécharger", icon: "down", fn: () => downloadItem(t) });
+  e.push({ text: "Partager le morceau…", icon: "share", fn: () => shareTrack(t) });
+  e.push("-");
+  if (t.itunes && !l?.blob) {
     e.push({ text: "Chercher une version gratuite en entier", icon: "search", fn: () => searchFor(`${t.artist} ${t.title}`, "cat") });
     if (t.collectionId) e.push({ text: "Aller à l'album", icon: "album", fn: () => go("ialbum:" + t.collectionId) });
     if (t.artistId) e.push({ text: "Aller à l'artiste", icon: "mic", fn: () => go("iartist:" + t.artistId) });
-  } else {
-    e.push({ text: "Télécharger dans ma bibliothèque", icon: "down", fn: () => downloadItem(t) });
   }
   e.push({ text: "Afficher les paroles", icon: "lyrics", fn: () => showLyricsFor(t) });
-  if (!t.itunes || findLocalMatch(t)) e.push({ text: "Enregistrer le fichier sur l'ordinateur", icon: "import", fn: () => saveToDisk(t) });
-  if (l && (l.album || l.albumArtist || l.artist)) {
+  if (!t.itunes || findLocalMatch(t)) e.push({ text: "Enregistrer le fichier", icon: "import", fn: () => saveToDisk(t) });
+  if (l && !l.itunes && (l.album || l.albumArtist || l.artist)) {
     e.push("-");
     e.push({ text: "Aller à l'album", icon: "album", fn: () => go("album:" + albumKey(l)) });
     e.push({ text: "Aller à l'artiste", icon: "mic", fn: () => go("artist:" + (l.albumArtist || l.artist || "Artiste inconnu").toLowerCase()) });
@@ -1019,8 +1023,47 @@ function trackMenu(t, x, y, ctx = {}) {
     e.push({ text: "Plus de cet artiste", icon: "mic", fn: () => searchFor(t.artist, "cat") });
   }
   if (ctx.pl) { e.push("-"); e.push({ text: "Retirer de la playlist", icon: "close", fn: () => removeFromPlaylist(ctx.pl, t.id) }); }
-  if (l) { e.push({ text: "Chercher la pochette et les infos", icon: "album", fn: () => fixCover(l, true) }); e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "close", danger: true, fn: () => deleteTracks([l]) }); }
+  if (l) { if (l.blob) e.push({ text: "Chercher la pochette et les infos", icon: "album", fn: () => fixCover(l, true) }); e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "trash", danger: true, fn: () => deleteTracks([l]) }); }
   openMenu(x, y, e, t);
+}
+/* Ajouter un morceau du catalogue à la bibliothèque sans le télécharger (il est lu en ligne) */
+function addToLibrary(t, quiet) {
+  const old = lib.get(t.id); if (old) return old;
+  const e = { ...t, stream: true, added: Date.now() };
+  delete e.blob; delete e.lastPlayed;
+  lib.set(e.id, e); DB.put("tracks", e).catch(console.error);
+  swapQueueItem(e); refreshSidebarCounts();
+  for (const r of $$(`.row[data-id="${CSS.escape(e.id)}"] .acts`)) r.innerHTML = actBtns(e);
+  if (!quiet) toast("Ajouté à la bibliothèque", "check");
+  return e;
+}
+/* Choisir la playlist (feuille qui monte du bas) */
+function choosePlaylist(ts) {
+  const pls = [...playlists.values()].sort((p, q) => (q.updated || q.created) - (p.updated || p.created));
+  const ids = ts.map((t) => t.id);
+  const m = openModal(`<div class="sheet pl-pick"><div class="pp-head"><h3>Ajouter à une playlist</h3><button class="pp-x" data-x>OK</button></div>
+    <div class="pp-list"><button class="pp-row pp-new" data-new><span class="pp-art">${ico("plus")}</span><span class="pp-name">Nouvelle playlist…</span></button>
+    ${pls.map((p) => { const c = plTracks(p).find((t) => coverOf(t)); const has = ids.every((id) => p.trackIds.includes(id));
+      return `<button class="pp-row${has ? " has" : ""}" data-pl="${esc(p.id)}"><span class="pp-art">${c ? `<img src="${esc(coverOf(c))}" alt="" decoding="async">` : ico("list")}</span><span class="pp-name">${esc(p.name)}<small>${p.trackIds.length} morceau${p.trackIds.length > 1 ? "x" : ""}</small></span>${ico("check", "pp-ok")}</button>`; }).join("")}</div></div>`);
+  const own = () => ts.map((t) => lib.get(t.id) || addToLibrary(t, true)).map((t) => t.id);
+  m.onclick = async (ev) => {
+    if (ev.target.closest("[data-x]")) return closeModal();
+    if (ev.target.closest("[data-new]")) { closeModal(); setTimeout(() => newPlaylist(own()), 220); return; }
+    const b = ev.target.closest("[data-pl]"); if (!b) return;
+    const p = playlists.get(b.dataset.pl); if (!p) return;
+    b.classList.add("has");
+    setTimeout(closeModal, 260);
+    p.updated = Date.now();
+    addToPlaylist(p, own());
+  };
+}
+async function shareTrack(t) {
+  const url = t.trackViewUrl || (t.permalink ? "https://audius.co" + t.permalink : t.handle ? `https://audius.co/${t.handle}` : "");
+  const data = { title: t.title, text: `${t.title} — ${t.artist}`, ...(url ? { url } : {}) };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else { await navigator.clipboard.writeText(url || data.text); toast("Lien copié", "check"); }
+  } catch (_) {}
 }
 function albumMenu(key, x, y) {
   const a = albums().find((z) => z.key === key);
@@ -1080,9 +1123,12 @@ function toast(msg, icon) {
 
 /* ======================== Actions bibliothèque ======================== */
 async function toggleLove(t) {
+  // n'importe quel morceau peut aller en favori : il entre dans la bibliothèque s'il n'y est pas
+  t = lib.get(t.id) || addToLibrary(t, true);
   t.loved = !t.loved; t.lovedAt = Date.now();
   updateLove(); // le cœur change tout de suite, l'enregistrement suit
   for (const r of $$(`.row[data-id="${CSS.escape(t.id)}"] .acts`)) r.innerHTML = actBtns(t);
+  toast(t.loved ? "Ajouté aux favoris" : "Retiré des favoris", t.loved ? "heart-f" : "heart");
   await DB.put("tracks", t);
   if (route === "loved") render();
 }
@@ -1237,7 +1283,8 @@ const openNP = () => { if (!P.cur) return; closeMenu(); $("#np").classList.add("
 const closeNP = () => { $("#np").classList.remove("open"); document.body.classList.remove("np-open"); $("#np").setAttribute("aria-hidden", "true"); };
 $("#lcdArt").onclick = openNP; $("#npClose").onclick = closeNP;
 $("#lcdMore").onclick = (e) => { if (P.cur) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(P.cur, r.left - 100, r.bottom + 6); } };
-$("#npLove").onclick = () => { const l = P.cur && lib.get(P.cur.id); if (l) toggleLove(l); else if (P.cur) { downloadItem(P.cur).then((t) => t && toggleLove(t)); } };
+$("#npLove").onclick = () => { if (P.cur) toggleLove(P.cur); };
+$("#npMore").onclick = (e) => { if (P.cur) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(P.cur, r.left - 200, r.top - 300); } };
 
 audio.addEventListener("play", () => setPlayIcons());
 audio.addEventListener("playing", () => { switching = false; setPlayIcons(); updatePosState(); });
@@ -1356,7 +1403,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
