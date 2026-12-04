@@ -235,6 +235,9 @@ $("#tabbar").addEventListener("pointerdown", (e) => {
   for (const t of $$("#tabbar a")) t.classList.toggle("active", t === a);
 }, { passive: true });
 
+/* -------- « À suivre » doit passer au-dessus du lecteur plein écran : on le sort du bloc de l'appli -------- */
+document.body.appendChild($("#queue"));
+
 /* -------- Volume / sortie audio / boutons du bas du lecteur -------- */
 if (!canSetVolume) { document.body.classList.add("no-volume"); $("#npVolIos").hidden = false; }
 $("#npAirplay").addEventListener("click", () => {

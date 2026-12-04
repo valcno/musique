@@ -925,3 +925,14 @@ body.no-volume .np-vol { display: none; }
   .seg button { border-radius: 15px; height: 30px; }
   .seg button.on { background: var(--lg-lens); box-shadow: inset 0 1px 0 var(--lg-rim-2); }
 }
+
+/* ======================== v10 : barre d'avance confortable ======================== */
+.np-progress, .lcd-progress, #progress { touch-action: none; }
+.np-progress { overflow: visible; transform-origin: center; transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+.np-progress::before { content: ""; position: absolute; left: -6px; right: -6px; top: -16px; bottom: -16px; }
+.np-fill { border-radius: inherit; }
+.np-progress:hover { height: 6px; margin-top: 26px; }
+.np-progress.scrub { transform: scaleY(2); }
+.np-progress.scrub .np-fill { background: #fff; }
+body.scrubbing .np-times { opacity: .95; }
+body.scrubbing .np-fill, body.scrubbing #fill { transition: none; }

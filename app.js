@@ -520,7 +520,7 @@ function showTime(c, d) {
   $("#npCur").textContent = fmt(c); $("#npRem").textContent = "-" + fmt(Math.max(0, d - c));
 }
 function tick() {
-  if (document.hidden) return; // rien à dessiner quand l'appli est en arrière-plan
+  if (document.hidden || scrubbing) return; // rien à dessiner en arrière-plan ni pendant que le doigt glisse
   const d = audio.duration || P.cur?.duration || 0, c = audio.currentTime || 0;
   const pct = d ? (c / d) * 100 : 0;
   $("#fill").style.width = pct + "%"; $("#npFill").style.width = pct + "%";
@@ -528,23 +528,42 @@ function tick() {
   $("#npCur").textContent = fmt(c); $("#npRem").textContent = "-" + fmt(d - c);
   if (audio.buffered.length && d) $("#buf").style.width = (audio.buffered.end(audio.buffered.length - 1) / d) * 100 + "%";
 }
-function seekFrom(el, e) {
-  const r = el.getBoundingClientRect();
-  const d = audio.duration || P.cur?.duration;
-  if (!d) return;
-  audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * d;
-}
+let scrubbing = null;
+const scrubPct = (el, e) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
 function dragSeek(el) {
   el.addEventListener("pointerdown", (e) => {
-    if (!P.cur) return;
-    el.setPointerCapture(e.pointerId); seekFrom(el, e);
-    const mv = (ev) => seekFrom(el, ev);
+    if (!P.cur || e.button > 0) return;
+    const d = audio.duration || P.cur.duration;
+    if (!d || !isFinite(d)) return;
+    e.preventDefault(); e.stopPropagation();
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    el.classList.add("scrub"); document.body.classList.add("scrubbing");
+    scrubbing = { d, p: scrubPct(el, e) };
+    showTime(scrubbing.p * d, d);
+    let raf = 0;
+    const mv = (ev) => {
+      scrubbing.p = scrubPct(el, ev);
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (scrubbing) showTime(scrubbing.p * d, d); });
+    };
+    const up = (ev) => {
+      el.removeEventListener("pointermove", mv); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      el.classList.remove("scrub"); document.body.classList.remove("scrubbing");
+      if (!scrubbing) return;
+      const t = Math.min(d - 0.25, scrubbing.p * d);
+      scrubbing = null;
+      if (ev.type === "pointercancel") { tick(); return; }
+      showTime(t, d);
+      audio.currentTime = t; // un seul saut, au lâcher : plus de saccades
+      savePos(); updatePosState();
+    };
     el.addEventListener("pointermove", mv);
-    el.addEventListener("pointerup", () => el.removeEventListener("pointermove", mv), { once: true });
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
   });
 }
 // Sur iPhone, Apple bloque le réglage du volume par une page web : c'est les boutons du téléphone.
-const canSetVolume = (() => { try { const x = new Audio(); x.volume = 0.42; return Math.abs(x.volume - 0.42) < 0.01; } catch (_) { return true; } })();
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const canSetVolume = !isIOS && (() => { try { const x = new Audio(); x.volume = 0.42; return Math.abs(x.volume - 0.42) < 0.01; } catch (_) { return true; } })();
 function setVolume(v) {
   audio.volume = v; S.set("volume", v);
   for (const r of [$("#volume"), $("#npVolume")]) { r.value = v; r.style.setProperty("--p", v * 100 + "%"); }
@@ -1307,7 +1326,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
