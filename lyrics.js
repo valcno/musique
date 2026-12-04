@@ -27,24 +27,76 @@ function parseLrc(lrc) {
   // les lignes vides deviennent des pauses « ••• » (sauf en tout début)
   return out.filter((l, i) => l.text || (i > 0 && out[i - 1].text)).map((l) => ({ ...l, pause: !l.text }));
 }
+const tidy = (s) => String(s || "").replace(/\s*[([](feat|ft|with|prod)[^)\]]*[)\]]/gi, "").replace(/\s*\[[^\]]*\]/g, "")
+  .replace(/\s+(feat|ft)\.?\s.*$/i, "").replace(/\s*\(?prod\.?\s*(by)?[^)]*\)?$/i, "").replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, "")
+  .replace(/^['"«\s]+|['"»\s]+$/g, "").replace(/\s*- (Single|EP)$/i, "").trim();
+// Plusieurs façons de lire « qui chante quoi » (sur Audius, on publie souvent « Artiste - Titre » sous son propre nom)
+function lyCandidates(t) {
+  const c = lyClean(t), out = [];
+  const add = (artist, title) => { artist = tidy(artist).split(/,| & | x | feat\.? | ft\.? /i)[0].trim(); title = tidy(title); if (artist && title && !out.some((o) => o.artist === artist && o.title === title)) out.push({ artist, title }); };
+  add(c.artist, c.title);
+  const raw = String(t.title || "");
+  if (/ [-–—|] /.test(raw)) { const [a, ...rest] = raw.split(/ [-–—|] /); const b = rest.join(" - "); add(a, b); add(b, a); }
+  return out.slice(0, 3);
+}
+const looksInstrumental = (t) => /type ?beat|instrumental|\binstru\b|\bfree beat\b/i.test(t.title || "") && !/feat|ft\./i.test(t.title || "");
+async function lrcGet(q) {
+  const r = await fetch("https://lrclib.net/api/get?" + new URLSearchParams(q));
+  if (!r.ok) return null;
+  const j = await r.json();
+  return j.syncedLyrics || j.plainLyrics || j.instrumental ? j : null;
+}
+async function lrcSearch(artist, title, dur) {
+  const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ q: `${artist} ${title}` }));
+  if (!r.ok) return null;
+  const arr = (await r.json()).filter((x) => x.syncedLyrics || x.plainLyrics);
+  const near = dur > 40 ? arr.filter((x) => Math.abs((x.duration || 0) - dur) < 6) : [];
+  const n = (s) => String(s || "").toLowerCase();
+  const sameTitle = arr.filter((x) => n(x.trackName).includes(n(title).slice(0, 12)));
+  const pool = near.length ? near : sameTitle;
+  return pool.find((x) => x.syncedLyrics) || pool[0] || null;
+}
+async function ovhGet(artist, title) {
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`, { signal: ctl.signal });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const txt = String(j.lyrics || "").replace(/^Paroles de la chanson.*\n/i, "").replace(/\r/g, "").trim();
+    return txt ? { plainLyrics: txt } : null;
+  } catch (_) { return null; } finally { clearTimeout(to); }
+}
+// paroles rangées dans le fichier lui-même (MP3, FLAC, M4A importés)
+async function embeddedLyrics(t) {
+  const l = (typeof lib !== "undefined" && lib.get(t.id)) || (t.itunes && findLocalMatch(t)) || null;
+  if (!l?.blob || typeof readTags !== "function") return null;
+  if (l.lyricsTag === undefined) {
+    const type = l.blob.type || "";
+    const ext = /flac/.test(type) ? "flac" : /mp4|m4a|aac/.test(type) ? "m4a" : (l.fileName || "").split(".").pop() || "mp3";
+    try { l.lyricsTag = (await readTags(new File([l.blob], "x." + ext))).lyrics || ""; } catch (_) { l.lyricsTag = ""; }
+    try { DB.put("tracks", l); } catch (_) {}
+  }
+  const s = l.lyricsTag;
+  if (!s) return null;
+  return /\[\d+:\d+/.test(s) ? { syncedLyrics: s, plainLyrics: s.replace(/\[[^\]]*\]/g, "") } : { plainLyrics: s };
+}
 async function fetchLyrics(t) {
-  const { title, artist } = lyClean(t);
-  const key = (artist + "|" + title).toLowerCase();
+  const cands = lyCandidates(t);
+  const key = String(t.id || "") + "|" + (cands[0] ? cands[0].artist + "|" + cands[0].title : "").toLowerCase();
   if (lyCache.has(key)) return lyCache.get(key);
   const p = (async () => {
-    const tries = [];
-    const base = { artist_name: artist, track_name: title };
-    if (t.album && t.duration > 40) tries.push({ ...base, album_name: t.album.replace(/\s*- (Single|EP)$/i, ""), duration: Math.round(t.duration) });
-    tries.push(base);
-    for (const q of tries) {
-      const r = await fetch("https://lrclib.net/api/get?" + new URLSearchParams(q));
-      if (r.ok) { const j = await r.json(); if (j.syncedLyrics || j.plainLyrics || j.instrumental) return j; }
+    const own = await embeddedLyrics(t);
+    if (own) return own;
+    if (looksInstrumental(t)) return { instrumental: true };
+    const first = cands[0];
+    if (!first) return null;
+    if (t.album && t.duration > 40) {
+      const j = await lrcGet({ artist_name: first.artist, track_name: first.title, album_name: tidy(t.album), duration: Math.round(t.duration) });
+      if (j) return j;
     }
-    const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams(base));
-    if (r.ok) {
-      const arr = await r.json();
-      return arr.find((x) => x.syncedLyrics) || arr.find((x) => x.plainLyrics) || null;
-    }
+    for (const c of cands) { const j = await lrcGet({ artist_name: c.artist, track_name: c.title }); if (j) return j; }
+    for (const c of cands) { const j = await lrcSearch(c.artist, c.title, t.duration); if (j) return j; }
+    for (const c of cands) { const j = await ovhGet(c.artist, c.title); if (j) return j; }
     return null;
   })();
   lyCache.set(key, p);

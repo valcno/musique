@@ -27,6 +27,17 @@
     }
     return bytes.length;
   }
+  function decodeFull(bytes, enc) {
+    if (!bytes.length) return "";
+    let s;
+    if (enc === 0) s = latin1.decode(bytes);
+    else if (enc === 3) s = utf8.decode(bytes);
+    else if (enc === 2) s = u16be.decode(bytes);
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) s = u16be.decode(bytes.subarray(2));
+    else if (bytes[0] === 0xff && bytes[1] === 0xfe) s = u16le.decode(bytes.subarray(2));
+    else s = u16le.decode(bytes);
+    return s.replace(/\u0000/g, "").replace(/\r\n?/g, "\n").trim();
+  }
   const syncsafe = (b, o) => (b[o] << 21) | (b[o + 1] << 14) | (b[o + 2] << 7) | b[o + 3];
 
   async function readId3(file) {
@@ -63,6 +74,12 @@
         case "TRCK": case "TRK": out.track = parseInt(text(), 10) || undefined; break;
         case "TPOS": case "TPA": out.disc = parseInt(text(), 10) || undefined; break;
         case "TCON": case "TCO": out.genre = text().replace(/^\(\d+\)/, "") || undefined; break;
+        case "USLT": case "ULT": { // paroles : langue (3 octets), description, puis le texte
+          const de = findTerm(d, 4, enc);
+          const txt = decodeFull(d.subarray(de + (enc === 1 || enc === 2 ? 2 : 1)), enc);
+          if (txt && (!out.lyrics || txt.length > out.lyrics.length)) out.lyrics = txt;
+          break;
+        }
         case "APIC": case "PIC": {
           if (out.picture && out.pictureType === 3) break;
           let q = 1, mime;
@@ -109,6 +126,7 @@
           else if (k === "TRACKNUMBER") out.track = parseInt(v, 10) || undefined;
           else if (k === "DISCNUMBER") out.disc = parseInt(v, 10) || undefined;
           else if (k === "GENRE") out.genre = v;
+          else if (k === "LYRICS" || k === "UNSYNCEDLYRICS" || k === "SYNCEDLYRICS") { if (!out.lyrics || /\[\d+:/.test(v)) out.lyrics = v; }
         }
       } else if (type === 6 && s + len <= b.length) {
         let q = s;
@@ -161,6 +179,7 @@
             case "©alb": out.album = t(); break;
             case "©day": out.year = (t().match(/\d{4}/) || [])[0]; break;
             case "©gen": out.genre = t(); break;
+            case "©lyr": out.lyrics = t(); break;
             case "trkn": if (d.length >= 4) out.track = (d[2] << 8) | d[3]; break;
             case "disk": if (d.length >= 4) out.disc = (d[2] << 8) | d[3]; break;
             case "covr": if (!out.picture) out.picture = new Blob([d.slice()], { type: kind === 14 ? "image/png" : "image/jpeg" }); break;

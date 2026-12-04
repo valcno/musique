@@ -817,3 +817,7 @@ img { -webkit-user-drag: none; }
   .hero div:has(> .pill + .pill) { width: auto; }
 }
 @media (max-width: 760px) { .tabbar a span { white-space: nowrap; font-size: 9.5px; letter-spacing: -.01em; } }
+
+/* iPhone : un toucher sur une ligne ou une carte doit toujours être pris en compte */
+.row, .card, .hero, .genre-tile, .lib-row, .q-item, [data-go], [data-open], [data-station], [data-playidx], [data-artist], [data-genre] { cursor: pointer; }
+.app-version { text-align: center; margin: 34px 0 6px; color: var(--text-3); font-size: 12px; }

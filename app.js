@@ -782,7 +782,7 @@ EXTRA_PAGES.library = function () {
     <div style="display:flex;gap:8px;margin:18px 0 4px"><button class="pill" data-act="import">${ico("import")} Importer des fichiers</button><button class="pill ghost" data-act="newpl">${ico("plus")} Playlist</button></div>
     <p class="sub">${n} morceau${n > 1 ? "x" : ""} sur cet appareil</p>
     ${recent.length ? sectionHead("Ajouts récents", "recent") + `<div class="grid">${recent.map(albumCard).join("")}</div>` : ""}
-    ${pls.length ? "" : ""}`;
+    <p class="sub app-version">Musique · version ${APP_VERSION}</p>`;
 };
 EXTRA_PAGES.pls = function () {
   const pls = [...playlists.values()].sort((a, b) => a.created - b.created);
@@ -1302,6 +1302,32 @@ window.addEventListener("drop", async (e) => {
 });
 
 /* ======================== Démarrage ======================== */
+/* -------- Mises à jour automatiques de l'appli installée --------
+   Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
+   à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
+const APP_VERSION = 8;
+let updateReady = false;
+function applyUpdateWhenIdle() {
+  if (!updateReady) return;
+  if (!audio.paused) return; // jamais pendant que ça joue
+  savePos(); saveSession();
+  if (!document.hidden) toast("Nouvelle version installée", "check");
+  setTimeout(() => location.reload(), document.hidden ? 0 : 700);
+}
+async function setupUpdates() {
+  try {
+    const hadController = !!navigator.serviceWorker.controller;
+    const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) return; // première installation : rien à recharger
+      updateReady = true; applyUpdateWhenIdle();
+    });
+    audio.addEventListener("pause", () => setTimeout(applyUpdateWhenIdle, 400));
+    const check = () => reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); else applyUpdateWhenIdle(); });
+    setInterval(check, 30 * 60e3);
+  } catch (_) {}
+}
 function warmTabs() {
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
   idle(() => {
@@ -1330,5 +1356,5 @@ window.addEventListener("DOMContentLoaded", async function init() {
   render();
   setTimeout(autoCovers, 3000);
   setTimeout(warmTabs, 1200);
-  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) setupUpdates();
 });
