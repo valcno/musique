@@ -977,11 +977,30 @@ function refreshSidebarCounts() { renderSidebar(); }
 
 /* ======================== Menus, fenêtres, toasts ======================== */
 const menu = $("#menu");
+const MENU_TONE = {
+  "next-up": "#7d5cff", "last-up": "#ff9500", queue: "#7d5cff", "add-lib": "#fa2d48", "add-pl": "#0a84ff", list: "#0a84ff",
+  plus: "#34c759", down: "#34c759", import: "#30b0c7", share: "#0a84ff", lyrics: "#ff375f", album: "#ff9500",
+  mic: "#af52de", search: "#5e5ce6", heart: "#ff2d55", "heart-f": "#ff2d55", play: "#fa2d48", shuffle: "#ff9500",
+  trash: "#ff3b30", close: "#ff3b30",
+};
 function openMenu(x, y, entries, head) {
   const top = head ? `<div class="menu-head">${artHtml(head)}<div><b>${esc(head.title)}</b><span>${esc(head.artist || "")}</span></div></div>` : "";
   const fns = [];
-  const btn = (e, cls = "") => { fns.push(e.fn); return `<button class="${cls}${e.danger ? " danger" : ""}${e.on ? " on" : ""}" data-mi="${fns.length - 1}">${e.icon ? ico(e.icon) : `<svg></svg>`}<span>${esc(e.text)}</span></button>`; };
-  menu.innerHTML = top + entries.map((e) => (e === "-" ? "<hr>" : e.quick ? `<div class="menu-quick">${e.quick.map((q) => btn(q, "mq")).join("")}</div>` : e.label ? `<div class="menu-label">${esc(e.label)}</div>` : btn(e))).join("") + `<button class="menu-cancel">Annuler</button>`;
+  // chaque option a sa petite pastille de couleur, comme dans les Réglages de l'iPhone
+  const chip = (e) => `<span class="mi-ico" style="--c:${e.danger ? "#ff3b30" : MENU_TONE[e.icon] || "#8e8e93"}">${e.icon ? ico(e.icon) : ""}</span>`;
+  const btn = (e) => { fns.push(e.fn); return `<button class="mi${e.danger ? " danger" : ""}" data-mi="${fns.length - 1}">${chip(e)}<span class="mi-t">${esc(e.text)}</span></button>`; };
+  const qbtn = (e) => { fns.push(e.fn); return `<button class="mq${e.on ? " on" : ""}" data-mi="${fns.length - 1}"><span class="mq-ico" style="--c:${MENU_TONE[e.icon] || "#8e8e93"}">${ico(e.icon)}</span><span>${esc(e.text)}</span></button>`; };
+  // les options sont rangées par blocs arrondis (un bloc entre deux séparateurs)
+  let html = "", grp = [], quick = "";
+  const flush = () => { if (grp.length) html += `<div class="menu-group">${grp.join("")}</div>`; grp = []; };
+  for (const e of entries) {
+    if (e === "-") flush();
+    else if (e.quick) quick = `<div class="menu-quick">${e.quick.map(qbtn).join("")}</div>`;
+    else if (e.label) grp.push(`<div class="menu-label">${esc(e.label)}</div>`);
+    else grp.push(btn(e));
+  }
+  flush();
+  menu.innerHTML = (top || quick ? `<div class="menu-top">${top}${quick}</div>` : "") + html + `<button class="menu-cancel">Annuler</button>`;
   menu.scrollTop = 0;
   menu.onclick = (ev) => { const b = ev.target.closest("[data-mi]"); if (!b) return; closeMenu(); fns[+b.dataset.mi](); };
   $(".menu-cancel", menu).addEventListener("click", closeMenu);
@@ -1403,7 +1422,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
