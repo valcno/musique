@@ -1281,3 +1281,22 @@ img { -webkit-user-drag: none; }
 .lib-none { padding: 30px 0; text-align: center; color: var(--text-2); }
 @media (max-width: 760px) { .lib-find input { font-size: 16px; } .sort-btn span { white-space: nowrap; } }
 .menu .mi-check { width: 18px !important; height: 18px !important; color: var(--accent) !important; flex: none; margin-left: auto; }
+
+/* ======================== v17 ======================== */
+/* barre d'onglets : la lentille suit le doigt et grossit un peu, l'onglet survolé s'allume */
+@media (max-width: 760px) {
+  .tabbar { touch-action: none; }
+  .tabbar.scrub .tab-lens { transition: width .2s ease, scale .3s cubic-bezier(.3, 1.5, .5, 1), background .2s; scale: 1.14 1.08; background: rgba(127,127,127,.24); }
+  .tab-lens { transition: transform .45s cubic-bezier(.3, 1.35, .5, 1), width .3s ease, opacity .2s, scale .35s cubic-bezier(.3, 1.5, .5, 1), background .3s; }
+  .tabbar.scrub a.active:not(.hover) { color: var(--text); }
+  .tabbar.scrub a.hover { color: var(--accent); }
+  .tabbar.scrub a.hover svg { transform: scale(1.12); }
+  .tabbar a svg { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+  /* paroles / file : petite pochette et titre cliquables, contenu qui arrive en fondu */
+  #npHeadArt, .np-head-txt { cursor: pointer; }
+  #npHeadArt:active { transform: scale(.94); }
+  .np.lyr .lyrics-big, .np.qmode .np-queue { animation: npModeIn .4s cubic-bezier(.2, .8, .2, 1) backwards; }
+}
+@keyframes npModeIn { from { opacity: 0; transform: translateY(14px); } }
+#npArtist, #npHeadArtist { cursor: pointer; }
+#npArtist:active { opacity: .6; }

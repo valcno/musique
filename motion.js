@@ -94,7 +94,9 @@ drag(np, {
       np.classList.remove("dragging"); document.body.classList.remove("np-drag");
       np.style.transform = "";
       const close = !cancelled && (dy > innerHeight * 0.22 || (s.vy > 0.5 && dy > 30));
-      if (close) { document.body.style.setProperty("--npd", "0"); closeNP(); }
+      // en paroles / À suivre, glisser vers le bas ramène au lecteur au lieu de le fermer
+      if (close && (np.classList.contains("lyr") || np.classList.contains("qmode")) && window.npBackToMain) { document.body.style.setProperty("--npd", "0"); npBackToMain(); }
+      else if (close) { document.body.style.setProperty("--npd", "0"); closeNP(); }
       else document.body.style.setProperty("--npd", "0");
     } else if (npArt.classList.contains("swipe")) {
       const swap = !cancelled && (Math.abs(dx) > 70 || Math.abs(s.vx) > 0.5);

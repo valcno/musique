@@ -1008,6 +1008,7 @@ function refreshSidebarCounts() { renderSidebar(); }
 
 /* ======================== Menus, fenêtres, toasts ======================== */
 const menu = $("#menu");
+let menuOpenedAt = 0;
 const MENU_TONE = {
   "next-up": "#7d5cff", "last-up": "#ff9500", queue: "#7d5cff", "add-lib": "#fa2d48", "add-pl": "#0a84ff", list: "#0a84ff",
   plus: "#34c759", down: "#34c759", import: "#30b0c7", share: "#0a84ff", lyrics: "#ff375f", album: "#ff9500",
@@ -1038,6 +1039,7 @@ function openMenu(x, y, entries, head) {
   menu.onclick = (ev) => { const b = ev.target.closest("[data-mi]"); if (!b) return; closeMenu(); fns[+b.dataset.mi](); };
   $(".menu-cancel", menu).addEventListener("click", closeMenu);
   menu.classList.add("open");
+  menuOpenedAt = performance.now();
   document.body.classList.add("menu-open");
   const r = menu.getBoundingClientRect();
   menu.style.left = Math.min(x, innerWidth - r.width - 8) + "px";
@@ -1415,7 +1417,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "f" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $("#search").focus(); }
   else if (e.key === "Enter" && selected) playList(lists[selected.dataset.list], +selected.dataset.i);
 });
-document.addEventListener("click", (e) => { if (!menu.contains(e.target)) closeMenu(); });
+document.addEventListener("click", (e) => { if (!menu.contains(e.target) && performance.now() - menuOpenedAt > 250) closeMenu(); });
 document.addEventListener("scroll", closeMenu, true);
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" && modalClosable) closeModal(); });
 window.addEventListener("popstate", (e) => {
@@ -1455,7 +1457,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
