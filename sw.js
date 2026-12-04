@@ -1,6 +1,6 @@
 /* Service worker : garde le site en cache pour qu'il s'ouvre même sans réseau.
    La musique téléchargée est dans IndexedDB, elle marche donc hors ligne. */
-const VERSION = 8;
+const VERSION = 9;
 const CACHE = "musique-v" + VERSION;
 const SHELL = ["./", "index.html", "style.css", "tags.js", "app.js", "rapfr.js", "lyrics.js", "motion.js", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png"];

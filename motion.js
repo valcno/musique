@@ -234,3 +234,38 @@ $("#tabbar").addEventListener("pointerdown", (e) => {
   if (!a) return;
   for (const t of $$("#tabbar a")) t.classList.toggle("active", t === a);
 }, { passive: true });
+
+/* -------- Volume / sortie audio / boutons du bas du lecteur -------- */
+if (!canSetVolume) { document.body.classList.add("no-volume"); $("#npVolIos").hidden = false; }
+$("#npAirplay").addEventListener("click", () => {
+  if (audio.webkitShowPlaybackTargetPicker) audio.webkitShowPlaybackTargetPicker();
+  else if (audio.remote?.prompt) audio.remote.prompt().catch(() => toast("Aucune enceinte ou écouteur trouvé"));
+  else toast("Choisis la sortie audio depuis le Centre de contrôle");
+});
+$("#npLyr2").addEventListener("click", () => $("#npLyricsBtn").click());
+$("#npQueue").addEventListener("click", () => toggleSidePanel("queue"));
+const syncTools = () => {
+  $("#npLyr2").classList.toggle("on", np.classList.contains("lyr"));
+  $("#npQueue").classList.toggle("on", $("#queue").classList.contains("open"));
+};
+new MutationObserver(syncTools).observe(np, { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(syncTools).observe($("#queue"), { attributes: true, attributeFilter: ["class"] });
+
+/* -------- Barre d'onglets : la « lentille » de verre glisse sous l'onglet choisi -------- */
+const tabbar = $("#tabbar");
+const lens = document.createElement("span");
+lens.className = "tab-lens";
+tabbar.prepend(lens);
+function moveLens(instant) {
+  const links = $$("#tabbar a"), i = links.findIndex((a) => a.classList.contains("active"));
+  if (i < 0) { lens.style.opacity = "0"; return; }
+  const a = links[i];
+  if (instant) lens.style.transition = "none";
+  lens.style.opacity = "1";
+  lens.style.width = a.offsetWidth + "px";
+  lens.style.transform = `translateX(${a.offsetLeft}px)`;
+  if (instant) { void lens.offsetWidth; lens.style.transition = ""; }
+}
+for (const a of $$("#tabbar a")) new MutationObserver(() => moveLens()).observe(a, { attributes: true, attributeFilter: ["class"] });
+addEventListener("resize", () => moveLens(true));
+requestAnimationFrame(() => moveLens(true));

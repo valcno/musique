@@ -821,3 +821,107 @@ img { -webkit-user-drag: none; }
 /* iPhone : un toucher sur une ligne ou une carte doit toujours être pris en compte */
 .row, .card, .hero, .genre-tile, .lib-row, .q-item, [data-go], [data-open], [data-station], [data-playidx], [data-artist], [data-genre] { cursor: pointer; }
 .app-version { text-align: center; margin: 34px 0 6px; color: var(--text-3); font-size: 12px; }
+
+/* ======================== Verre liquide (v9), aux mêmes endroits qu'Apple Music ======================== */
+:root {
+  --lg-tint: rgba(255, 255, 255, .38);
+  --lg-rim: rgba(255, 255, 255, .9);
+  --lg-rim-2: rgba(255, 255, 255, .25);
+  --lg-edge: rgba(0, 0, 0, .06);
+  --lg-shadow: 0 8px 30px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .08);
+  --lg-blur: blur(14px) saturate(190%) brightness(1.06);
+  --lg-lens: rgba(0, 0, 0, .06);
+  --tb-bottom: max(6px, calc(env(safe-area-inset-bottom) - 14px));
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lg-tint: rgba(44, 44, 48, .36);
+    --lg-rim: rgba(255, 255, 255, .42);
+    --lg-rim-2: rgba(255, 255, 255, .08);
+    --lg-edge: rgba(255, 255, 255, .07);
+    --lg-shadow: 0 10px 34px rgba(0, 0, 0, .38), 0 1px 3px rgba(0, 0, 0, .25);
+    --lg-blur: blur(14px) saturate(200%) brightness(1.12);
+    --lg-lens: rgba(255, 255, 255, .12);
+  }
+}
+
+/* sortie audio / outils du lecteur : seulement sur téléphone */
+.np-vol-ios { display: flex; align-items: center; justify-content: center; gap: 8px; color: rgba(255,255,255,.55); font-size: 12px; font-weight: 500; margin-top: 4px; }
+.np-vol-ios svg { width: 16px; height: 16px; }
+.np-vol-ios[hidden], .np-tools { display: none; }
+body.no-volume .np-vol { display: none; }
+.tab-lens { display: none; }
+
+@media (max-width: 760px) {
+  /* --- la recette du verre : très transparent, flou léger, reflet sur le bord --- */
+  .tabbar, .player, .tb-back, .big-search, .np-close, .np-love, .np-tool, .toast, .menu > *, .seg, .modal .sheet {
+    background: var(--lg-tint) !important;
+    backdrop-filter: var(--lg-blur) !important; -webkit-backdrop-filter: var(--lg-blur) !important;
+    border: 0 !important;
+    box-shadow: inset 0 0 0 .5px var(--lg-edge), inset 0 1px 0 var(--lg-rim-2), var(--lg-shadow) !important;
+  }
+  .tabbar::after, .player::after, .tb-back::after, .big-search::after, .toast::after, .seg::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(140deg, var(--lg-rim) 0%, transparent 28%, transparent 70%, var(--lg-rim) 100%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: .7;
+  }
+  .big-search, .seg, .toast { position: relative; }
+
+  /* barre d'onglets plus basse, avec la lentille qui glisse */
+  .tabbar { bottom: var(--tb-bottom); height: 60px; border-radius: 30px; }
+  .tabbar a { position: relative; z-index: 1; background: none !important; }
+  .tabbar a.active { color: var(--accent); }
+  .tab-lens { display: block; position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 26px; background: var(--lg-lens);
+    box-shadow: inset 0 0 0 .5px var(--lg-edge), inset 0 1px 0 var(--lg-rim-2);
+    transition: transform .45s cubic-bezier(.3, 1.35, .5, 1), width .3s ease, opacity .2s; pointer-events: none; }
+  .tabbar a:active ~ .tab-lens, .tabbar:active .tab-lens { transform-origin: center; }
+  .player { bottom: calc(var(--tb-bottom) + 68px); }
+  .content { padding-bottom: calc(var(--tb-bottom) + 150px); }
+  .toast { bottom: calc(var(--tb-bottom) + 138px); }
+
+  /* bouton Retour : rond, en verre, comme sur iOS récent */
+  .tb-back { width: 44px; height: 44px; padding: 0; border-radius: 22px; justify-content: center; color: var(--text); position: relative; }
+  .tb-back span { display: none; }
+  .tb-back svg { width: 22px; height: 22px; margin-left: -2px; }
+  .topbar { height: calc(env(safe-area-inset-top) + 52px); padding-left: 12px; }
+  /* le haut de l'écran se floute en fondu quand on défile (au lieu d'une barre pleine) */
+  .topbar.solid { background: linear-gradient(var(--bg) 0%, color-mix(in srgb, var(--bg) 70%, transparent) 60%, transparent 100%) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border-bottom-color: transparent !important; }
+  .tb-title { height: 52px; line-height: 52px; }
+  body.has-back .content { padding-top: calc(env(safe-area-inset-top) + 60px); }
+
+  /* champ de recherche en capsule de verre */
+  .big-search { height: 44px; border-radius: 22px; padding: 0 14px; }
+  .big-search:focus-within { box-shadow: inset 0 0 0 1px var(--accent), var(--lg-shadow) !important; }
+
+  /* menus : verre plus clair, coins plus ronds */
+  .menu > :first-child { border-radius: 22px 22px 0 0; }
+  .menu > :nth-last-child(2) { border-radius: 0 0 22px 22px; }
+  .menu > :only-child, .menu > :first-child:nth-last-child(2) { border-radius: 22px; }
+  .menu > *:not(.menu-cancel):not(:first-child) { box-shadow: inset 0 .5px 0 var(--lg-edge) !important; }
+  .menu-cancel { border-radius: 22px !important; color: var(--accent) !important; }
+  .menu hr { border-top-width: 5px; border-top-color: rgba(127,127,127,.12); }
+
+  /* À suivre / Paroles : feuilles de verre */
+  .queue, .lyr-panel { background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(30px) saturate(190%); -webkit-backdrop-filter: blur(30px) saturate(190%); border-radius: 26px 26px 0 0; box-shadow: inset 0 1px 0 var(--lg-rim-2), 0 -10px 40px rgba(0,0,0,.25); }
+  body.np-open .queue { z-index: 75; }
+  body.np-open.panel-open .sheet-back { z-index: 74; }
+
+  /* lecteur plein écran : boutons ronds en verre, rangée du bas comme Apple Music */
+  .np-close, .np-love { --lg-tint: rgba(255, 255, 255, .14); --lg-edge: rgba(255, 255, 255, .12); --lg-rim-2: rgba(255,255,255,.22); color: #fff; }
+  .np-love.on { background: rgba(250, 45, 72, .85) !important; }
+  .np-love.on#npLyricsBtn { background: rgba(255, 255, 255, .9) !important; color: #000; }
+  #npLyricsBtn { display: none; }
+  .np-tools { display: flex; justify-content: space-between; align-items: center; margin: 14px 18px 0; }
+  .np-tool { --lg-tint: rgba(255, 255, 255, .1); --lg-edge: rgba(255, 255, 255, .1); --lg-rim-2: rgba(255,255,255,.18); width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; color: rgba(255,255,255,.8); transition: transform .2s, color .2s; }
+  .np-tool svg { width: 22px; height: 22px; }
+  .np-tool.on { color: #000; background: rgba(255,255,255,.9) !important; }
+  .np-tool:active { transform: scale(.88); }
+  .np-vol { margin-top: 6px; }
+
+  /* feuille de fenêtre (créer une playlist…) */
+  .modal .sheet { border-radius: 24px; }
+  .seg { border-radius: 18px; padding: 3px; }
+  .seg button { border-radius: 15px; height: 30px; }
+  .seg button.on { background: var(--lg-lens); box-shadow: inset 0 1px 0 var(--lg-rim-2); }
+}

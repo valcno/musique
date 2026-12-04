@@ -543,6 +543,8 @@ function dragSeek(el) {
     el.addEventListener("pointerup", () => el.removeEventListener("pointermove", mv), { once: true });
   });
 }
+// Sur iPhone, Apple bloque le réglage du volume par une page web : c'est les boutons du téléphone.
+const canSetVolume = (() => { try { const x = new Audio(); x.volume = 0.42; return Math.abs(x.volume - 0.42) < 0.01; } catch (_) { return true; } })();
 function setVolume(v) {
   audio.volume = v; S.set("volume", v);
   for (const r of [$("#volume"), $("#npVolume")]) { r.value = v; r.style.setProperty("--p", v * 100 + "%"); }
@@ -1305,7 +1307,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 8;
+const APP_VERSION = 9;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
