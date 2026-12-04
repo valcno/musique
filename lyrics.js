@@ -128,6 +128,19 @@ async function loadLyrics(t) {
   } catch (e) { if (LY.key === key) LY.status = "error"; }
   drawLyrics();
 }
+// chaque mot dans sa boîte, avec l'instant (en part de la ligne) où il s'allume
+function lyWords(l) {
+  if (!l.text) return "&nbsp;";
+  const parts = l.text.split(/(\s+)/);
+  const total = l.text.replace(/\s+/g, "").length || 1;
+  let acc = 0; l.wf = [];
+  const html = parts.map((w) => {
+    if (!w || /^\s+$/.test(w)) return w;
+    l.wf.push(acc / total); acc += w.length;
+    return `<span class="w">${esc(w)}</span>`;
+  }).join("");
+  return html;
+}
 function drawLyrics() {
   const t = LY.target;
   let html;
@@ -138,7 +151,7 @@ function drawLyrics() {
   else {
     html = (LY.preview ? `<div class="ly-note">Extrait de 30 s : paroles non synchronisées</div>` : "") +
       LY.lines.map((l, i) => l.pause ? `<p class="ly pause" data-li="${i}"><span class="ly-dots"><i></i><i></i><i></i></span></p>`
-        : `<p class="ly${LY.synced ? "" : " plain"}" data-li="${i}">${esc(l.text) || "&nbsp;"}</p>`).join("") +
+        : `<p class="ly${LY.synced ? "" : " plain"}" data-li="${i}">${LY.synced ? lyWords(l) : esc(l.text) || "&nbsp;"}</p>`).join("") +
       `<div class="ly-credit">Paroles : LRCLIB</div>`;
   }
   lyrSide.innerHTML = html; lyrBig.innerHTML = html;
@@ -154,8 +167,9 @@ function syncLyrics(force) {
   const c = audio.currentTime + 0.2 + LY.offset;
   let i = -1;
   for (let k = 0; k < LY.lines.length; k++) { if (LY.lines[k].t <= c) i = k; else break; }
+  lyFillWords(i, c);
   if (i === LY.active && !force) return;
-  LY.active = i;
+  LY.active = i; LY.lit = -1;
   for (const el of [lyrSide, lyrBig]) {
     for (const p of el.querySelectorAll(".ly.on, .ly.past")) p.classList.remove("on", "past");
     const ps = el.querySelectorAll(".ly");
@@ -163,12 +177,48 @@ function syncLyrics(force) {
     const cur = el.querySelector(`.ly[data-li="${i}"]`);
     if (cur) {
       cur.classList.add("on");
-      if (Date.now() - LY.userScroll > 2500 && el.offsetParent !== null) {
-        const top = cur.offsetTop - el.clientHeight * 0.32 + cur.offsetHeight / 2;
-        el.scrollTo({ top, behavior: force ? "auto" : "smooth" });
-      }
+      if (Date.now() - LY.userScroll > 2500 && el.offsetParent !== null) lyScrollTo(el, cur, force);
     }
   }
+  lyFillWords(i, c, true);
+}
+/* Les mots de la ligne en cours s'allument au fil de la chanson */
+function lyFillWords(i, c, force) {
+  const line = LY.lines[i];
+  if (!line || !line.wf) return;
+  const nextT = LY.lines[i + 1]?.t;
+  const dur = Math.min(nextT != null ? nextT - line.t : 4, 0.7 + line.text.length * 0.075);
+  const p = Math.max(0, (c - 0.2 - line.t) / Math.max(0.3, dur));
+  let n = 0; while (n < line.wf.length && line.wf[n] <= p) n++;
+  if (n === LY.lit && !force) return;
+  LY.lit = n;
+  for (const el of [lyrSide, lyrBig]) {
+    const ws = el.querySelectorAll(`.ly[data-li="${i}"] .w`);
+    ws.forEach((w, k) => w.classList.toggle("lit", k < n));
+  }
+}
+/* Défilement en vague, comme sur iPhone : chaque ligne suit la précédente avec un petit retard */
+const lyReduce = matchMedia("(prefers-reduced-motion: reduce)");
+function lyScrollTo(el, cur, force) {
+  const top = cur.offsetTop - el.clientHeight * 0.32 + cur.offsetHeight / 2;
+  if (force || lyReduce.matches) { el.scrollTop = top; return; }
+  const before = el.scrollTop;
+  if (Math.abs(top - before) > el.clientHeight * 0.9) { el.scrollTo({ top, behavior: "smooth" }); return; }
+  el.scrollTop = top;
+  const delta = el.scrollTop - before;
+  if (Math.abs(delta) < 1) return;
+  const i = +cur.dataset.li;
+  const ps = [...el.querySelectorAll(".ly")].slice(Math.max(0, i - 3), i + 9);
+  for (const p of ps) { p.style.transition = "none"; p.style.translate = `0 ${delta}px`; }
+  void el.offsetHeight;
+  ps.forEach((p) => {
+    const k = +p.dataset.li - i;
+    const delay = Math.max(0, k) * 45;
+    p.style.transition = `translate .7s cubic-bezier(.22, 1, .36, 1) ${delay}ms, opacity .35s, transform .5s cubic-bezier(.2,.8,.2,1), filter .35s`;
+    p.style.translate = "0 0";
+  });
+  clearTimeout(el._wave);
+  el._wave = setTimeout(() => { for (const p of ps) { p.style.transition = ""; p.style.translate = ""; } }, 1200);
 }
 // boucle seulement quand les paroles sont visibles et que ça joue (économise la batterie)
 let lyLoopOn = false;

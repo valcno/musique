@@ -1229,3 +1229,55 @@ img { -webkit-user-drag: none; }
 .rq.is-pressed { background: var(--fill); }
 .lcd-text { will-change: transform; }
 @media (max-width: 760px) { .nq-modes { gap: 6px; } .nq-mode { width: 44px !important; } }
+
+/* ======================== v16 ======================== */
+/* --- paroles : les mots s'allument, la ligne en cours ressort --- */
+.lyrics.synced .ly .w { transition: opacity .3s ease, text-shadow .5s ease; }
+.lyrics.synced .ly.on .w { opacity: .38; }
+.lyrics.synced .ly.on .w.lit { opacity: 1; }
+.lyrics-big.synced .ly.on .w.lit { text-shadow: 0 0 18px rgba(255,255,255,.45); }
+.lyrics-big.synced .ly { opacity: .32; transform-origin: left center; }
+.lyrics-big.synced .ly.on { opacity: 1; transform: scale(1.04); }
+.lyrics-big.synced .ly.past { opacity: .22; }
+.lyrics-big.synced .ly.on + .ly { opacity: .42; }
+.lyrics.synced .ly.pause.on .ly-dots i { animation-play-state: running; }
+
+/* --- fond du lecteur : taches de couleur qui ondulent --- */
+.np-mesh { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
+.np-mesh.ready { opacity: .85; }
+.np-mesh i { position: absolute; width: 95vmax; height: 95vmax; border-radius: 50%; filter: none; will-change: transform;
+  animation: meshA 22s ease-in-out infinite alternate; animation-play-state: paused; transition: background 1.2s ease; }
+.np-mesh.moving i { animation-play-state: running; }
+.np-mesh i:nth-child(1) { left: -35vmax; top: -40vmax; background: radial-gradient(closest-side, var(--m1, #fa2d48), transparent); }
+.np-mesh i:nth-child(2) { right: -40vmax; top: -20vmax; background: radial-gradient(closest-side, var(--m2, #5e5ce6), transparent); animation-name: meshB; animation-duration: 26s; }
+.np-mesh i:nth-child(3) { left: -30vmax; bottom: -45vmax; background: radial-gradient(closest-side, var(--m3, #ff9500), transparent); animation-name: meshC; animation-duration: 30s; }
+.np-mesh i:nth-child(4) { right: -35vmax; bottom: -40vmax; background: radial-gradient(closest-side, var(--m4, #af52de), transparent); animation-name: meshD; animation-duration: 24s; }
+.np-mesh::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.22); }
+@keyframes meshA { to { transform: translate(28vmax, 22vmax) scale(1.25); } }
+@keyframes meshB { to { transform: translate(-24vmax, 30vmax) scale(.85); } }
+@keyframes meshC { to { transform: translate(26vmax, -24vmax) scale(1.15); } }
+@keyframes meshD { to { transform: translate(-30vmax, -18vmax) scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { .np-mesh i { animation: none; } }
+
+/* --- barre du haut : bouton Lire quand celui de la page est passé dessous --- */
+.tb-play { display: none; }
+@media (max-width: 760px) {
+  .tb-play { display: grid; place-items: center; position: absolute; right: 12px; bottom: 6px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff;
+    opacity: 0; transform: scale(.4); pointer-events: none; transition: opacity .2s, transform .4s cubic-bezier(.3, 1.5, .5, 1); box-shadow: 0 4px 14px rgba(250,45,72,.35); }
+  .tb-play svg { width: 17px; height: 17px; margin-left: 2px; }
+  .tb-play.show { opacity: 1; transform: none; pointer-events: auto; }
+  .tb-play.is-pressed { transform: scale(.86); }
+  .album-head .album-cover { transform-origin: center bottom; will-change: transform, opacity; }
+}
+
+/* --- bibliothèque : barre de recherche et tri --- */
+.lib-tools { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.lib-find { flex: 1; min-width: 0; height: 36px; border-radius: 10px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--fill); }
+.lib-find svg { width: 15px; height: 15px; color: var(--text-2); flex: none; }
+.lib-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 15px; color: var(--text); user-select: text; }
+.sort-btn { flex: none; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 12px; border-radius: 18px; background: var(--fill); font-size: 13px; color: var(--text-2); }
+.sort-btn b { color: var(--accent); font-weight: 600; }
+.sort-btn .chev-d { width: 12px; height: 12px; transform: rotate(-90deg); color: var(--accent); }
+.lib-none { padding: 30px 0; text-align: center; color: var(--text-2); }
+@media (max-width: 760px) { .lib-find input { font-size: 16px; } .sort-btn span { white-space: nowrap; } }
+.menu .mi-check { width: 18px !important; height: 18px !important; color: var(--accent) !important; flex: none; margin-left: auto; }

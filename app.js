@@ -866,27 +866,58 @@ function pageRecent() {
   const al = albums().sort((a, b) => b.added - a.added);
   return `<h1 class="h1">Ajouts récents</h1>${al.length ? `<div class="grid">${al.map(albumCard).join("")}</div>` : libEmpty()}`;
 }
+/* -------- Bibliothèque : trier et chercher, comme dans Apple Music -------- */
+const LIB_SORTS = {
+  songs: [["title", "Titre"], ["artist", "Artiste"], ["added", "Ajout récent"], ["plays", "Plus écoutés"]],
+  loved: [["loved", "Ajout aux favoris"], ["title", "Titre"], ["artist", "Artiste"]],
+  albums: [["title", "Titre"], ["artist", "Artiste"], ["added", "Ajout récent"], ["year", "Année"]],
+  artists: [["title", "Nom"], ["count", "Nombre de morceaux"]],
+};
+const libSort = (kind) => { const v = S.get("sort." + kind, LIB_SORTS[kind][0][0]); return LIB_SORTS[kind].some(([k]) => k === v) ? v : LIB_SORTS[kind][0][0]; };
+function sortTracks(items, how) {
+  const by = {
+    title: (a, b) => collator.compare(a.title, b.title),
+    artist: (a, b) => collator.compare(a.artist || "", b.artist || "") || collator.compare(a.title, b.title),
+    added: (a, b) => (b.added || 0) - (a.added || 0),
+    plays: (a, b) => (b.playCount || 0) - (a.playCount || 0) || (b.lastPlayed || 0) - (a.lastPlayed || 0),
+    loved: (a, b) => (b.lovedAt || 0) - (a.lovedAt || 0),
+  }[how] || ((a, b) => collator.compare(a.title, b.title));
+  return items.sort(by);
+}
+function libTools(kind, n) {
+  if (!n) return "";
+  const label = LIB_SORTS[kind].find(([k]) => k === libSort(kind))[1];
+  return `<div class="lib-tools"><label class="search lib-find">${ico("search")}<input type="search" data-libfind placeholder="Rechercher dans ${{ songs: "les morceaux", loved: "les favoris", albums: "les albums", artists: "les artistes" }[kind]}" autocomplete="off"></label>
+    <button class="sort-btn" data-libsort="${kind}"><span>Trier : <b>${esc(label)}</b></span>${ico("chev", "chev-d")}</button></div>`;
+}
 function pageAlbums() {
-  const al = albums().sort((a, b) => collator.compare(a.name, b.name));
-  return `<h1 class="h1">Albums</h1>${al.length ? `<div class="grid">${al.map(albumCard).join("")}</div>` : libEmpty()}`;
+  const how = libSort("albums");
+  const al = albums().sort({
+    title: (a, b) => collator.compare(a.name, b.name),
+    artist: (a, b) => collator.compare(a.artist, b.artist) || collator.compare(a.name, b.name),
+    added: (a, b) => b.added - a.added,
+    year: (a, b) => (+b.year || 0) - (+a.year || 0),
+  }[how]);
+  return `<h1 class="h1">Albums</h1>${al.length ? libTools("albums", al.length) + `<div class="grid">${al.map(albumCard).join("")}</div>` : libEmpty()}`;
 }
 function pageArtists() {
   const ar = artists();
-  return `<h1 class="h1">Artistes</h1>${ar.length ? `<div class="grid">${ar.map(artistCard).join("")}</div>` : libEmpty()}`;
+  if (libSort("artists") === "count") ar.sort((a, b) => b.tracks.length - a.tracks.length);
+  return `<h1 class="h1">Artistes</h1>${ar.length ? libTools("artists", ar.length) + `<div class="grid">${ar.map(artistCard).join("")}</div>` : libEmpty()}`;
 }
 function libHeaderBtns() {
   return `<div style="display:flex;gap:8px"><button class="pill" data-act="playall">${ico("play")} Lire</button><button class="pill ghost" data-act="shuffleall">${ico("shuffle")} Aléatoire</button></div>`;
 }
 function pageSongs() {
-  const items = libTracks().sort((a, b) => collator.compare(a.title, b.title));
+  const items = sortTracks(libTracks(), libSort("songs"));
   const total = items.reduce((s, t) => s + (t.duration || 0), 0);
   return `<div style="display:flex;justify-content:space-between;align-items:center"><h1 class="h1">Morceaux</h1>${items.length ? libHeaderBtns() : ""}</div>
-    ${items.length ? `<div class="stat-row">${items.length} morceau${items.length > 1 ? "x" : ""} · ${Math.round(total / 60)} minutes</div>` + songTable(items) : libEmpty()}`;
+    ${items.length ? `<div class="stat-row">${items.length} morceau${items.length > 1 ? "x" : ""} · ${Math.round(total / 60)} minutes</div>` + libTools("songs", items.length) + songTable(items) : libEmpty()}`;
 }
 function pageLoved() {
-  const items = libTracks().filter((t) => t.loved).sort((a, b) => (b.lovedAt || 0) - (a.lovedAt || 0));
+  const items = sortTracks(libTracks().filter((t) => t.loved), libSort("loved"));
   return `<div style="display:flex;justify-content:space-between;align-items:center"><h1 class="h1">Favoris</h1>${items.length ? libHeaderBtns() : ""}</div>
-    ${items.length ? songTable(items) : emptyState("heart", "Aucun favori", "Clique sur le cœur à côté d'un morceau de ta bibliothèque pour le retrouver ici.")}`;
+    ${items.length ? libTools("loved", items.length) + songTable(items) : emptyState("heart", "Aucun favori", "Clique sur le cœur à côté d'un morceau de ta bibliothèque pour le retrouver ici.")}`;
 }
 function pageAlbum(key) {
   const a = albums().find((x) => x.key === key);
@@ -989,8 +1020,8 @@ function openMenu(x, y, entries, head) {
   const top = head ? `<div class="menu-head">${artHtml(head)}<div><b>${esc(head.title)}</b><span>${esc(head.artist || "")}</span></div></div>` : "";
   const fns = [];
   // chaque option a sa petite pastille de couleur, comme dans les Réglages de l'iPhone
-  const chip = (e) => `<span class="mi-ico" style="--c:${e.danger ? "#ff3b30" : MENU_TONE[e.icon] || "#8e8e93"}">${e.icon ? ico(e.icon) : ""}</span>`;
-  const btn = (e) => { fns.push(e.fn); return `<button class="mi${e.danger ? " danger" : ""}" data-mi="${fns.length - 1}">${chip(e)}<span class="mi-t">${esc(e.text)}</span></button>`; };
+  const chip = (e) => !e.icon ? "" : `<span class="mi-ico" style="--c:${e.danger ? "#ff3b30" : MENU_TONE[e.icon] || "#8e8e93"}">${e.icon ? ico(e.icon) : ""}</span>`;
+  const btn = (e) => { fns.push(e.fn); return `<button class="mi${e.danger ? " danger" : ""}" data-mi="${fns.length - 1}">${chip(e)}<span class="mi-t">${esc(e.text)}</span>${e.checked ? ico("check", "mi-check") : ""}</button>`; };
   const qbtn = (e) => { fns.push(e.fn); return `<button class="mq${e.on ? " on" : ""}" data-mi="${fns.length - 1}"><span class="mq-ico" style="--c:${MENU_TONE[e.icon] || "#8e8e93"}">${ico(e.icon)}</span><span>${esc(e.text)}</span></button>`; };
   // les options sont rangées par blocs arrondis (un bloc entre deux séparateurs)
   let html = "", grp = [], quick = "";
@@ -1424,7 +1455,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;

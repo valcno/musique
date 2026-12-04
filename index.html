@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Musique">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -124,7 +124,7 @@
       </div>
     </header>
 
-    <div class="topbar" id="topbar"><button class="tb-back" id="tbBack" aria-label="Retour"><svg><use href="#i-chev"/></svg><span>Retour</span></button><div class="tb-title" id="tbTitle"></div></div>
+    <div class="topbar" id="topbar"><button class="tb-back" id="tbBack" aria-label="Retour"><svg><use href="#i-chev"/></svg><span>Retour</span></button><div class="tb-title" id="tbTitle"></div><button class="tb-play" id="tbPlay" aria-label="Lire"><svg><use href="#i-play"/></svg></button></div>
     <main class="content" id="content"></main>
   </div>
 
@@ -159,6 +159,7 @@
 <!-- Lecteur plein écran -->
 <div class="np" id="np" aria-hidden="true">
   <div class="np-bg" id="npBg"></div>
+  <div class="np-mesh" id="npMesh"><i></i><i></i><i></i><i></i></div>
   <button class="np-close" id="npClose" title="Fermer"><svg><use href="#i-chev"/></svg></button>
   <div class="np-inner">
     <div class="np-head" id="npHead">
@@ -220,13 +221,14 @@
 <div class="modal" id="modal"></div>
 
 <audio id="audio" preload="metadata" x-webkit-airplay="allow"></audio>
-<script src="tags.js?v=15"></script>
-<script src="app.js?v=15"></script>
-<script src="rapfr.js?v=15"></script>
-<script src="lyrics.js?v=15"></script>
-<script src="motion.js?v=15"></script>
-<script src="queue.js?v=15"></script>
-<script src="swipe.js?v=15"></script>
-<script src="extras.js?v=15"></script>
+<script src="tags.js?v=16"></script>
+<script src="app.js?v=16"></script>
+<script src="rapfr.js?v=16"></script>
+<script src="lyrics.js?v=16"></script>
+<script src="motion.js?v=16"></script>
+<script src="queue.js?v=16"></script>
+<script src="swipe.js?v=16"></script>
+<script src="extras.js?v=16"></script>
+<script src="fx.js?v=16"></script>
 </body>
 </html>
