@@ -76,7 +76,7 @@ const rubber = (d, max) => (d < 0 ? -max * (1 - Math.exp(d / max)) * 0.35 : d);
 const np = $("#np"), npArt = $("#npArt");
 drag(np, {
   axis: "both",
-  start: (e) => !e.target.closest("input, .lyrics-big, .np-progress, #npProgress, .np-volume, #npVolume"),
+  start: (e) => !e.target.closest("input, .lyrics-big, .np-queue, .vol-track, .np-head button, .np-progress, #npProgress, .np-volume, #npVolume"),
   move(dx, dy, s) {
     if (s.axis === "y") {
       const y = Math.max(0, dy) + Math.min(0, rubber(dy, 60));
@@ -239,17 +239,22 @@ $("#tabbar").addEventListener("pointerdown", (e) => {
 document.body.appendChild($("#queue"));
 
 /* -------- Volume / sortie audio / boutons du bas du lecteur -------- */
-if (!canSetVolume) { document.body.classList.add("no-volume"); $("#npVolIos").hidden = false; }
+// (v11) la barre de volume marche aussi sur iPhone : plus d'indication à la place
 $("#npAirplay").addEventListener("click", () => {
   if (audio.webkitShowPlaybackTargetPicker) audio.webkitShowPlaybackTargetPicker();
   else if (audio.remote?.prompt) audio.remote.prompt().catch(() => toast("Aucune enceinte ou écouteur trouvé"));
   else toast("Choisis la sortie audio depuis le Centre de contrôle");
 });
-$("#npLyr2").addEventListener("click", () => $("#npLyricsBtn").click());
-$("#npQueue").addEventListener("click", () => toggleSidePanel("queue"));
+$("#npLyr2").addEventListener("click", () => { np.classList.remove("qmode"); $("#npLyricsBtn").click(); });
+$("#npQueue").addEventListener("click", () => {
+  const on = !np.classList.contains("qmode");
+  if (on && np.classList.contains("lyr")) $("#npLyricsBtn").click();
+  np.classList.toggle("qmode", on);
+  if (on) showNpQueue();
+});
 const syncTools = () => {
   $("#npLyr2").classList.toggle("on", np.classList.contains("lyr"));
-  $("#npQueue").classList.toggle("on", $("#queue").classList.contains("open"));
+  $("#npQueue").classList.toggle("on", np.classList.contains("qmode"));
 };
 new MutationObserver(syncTools).observe(np, { attributes: true, attributeFilter: ["class"] });
 new MutationObserver(syncTools).observe($("#queue"), { attributes: true, attributeFilter: ["class"] });

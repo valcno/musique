@@ -327,6 +327,7 @@ function sourceFor(t) {
 function playList(items, start = 0, opts = {}) {
   items = items.filter(Boolean);
   if (!items.length) return;
+  P.srcLabel = opts.label || ($(".page .h1, .page .album-info .t, .page .artist-hero h1", content)?.textContent || "").trim();
   let q = items.slice();
   let first = q[start];
   if (opts.shuffle != null) { P.shuffle = opts.shuffle; S.set("shuffle", P.shuffle); }
@@ -444,14 +445,14 @@ function swapQueueItem(t) {
   if (view.items) view.items = view.items.map((x) => (x.id === t.id ? t : x));
 }
 function saveSession() {
-  S.set("session", { ids: P.queue.slice(0, 200).map((t) => (lib.has(t.id) ? { id: t.id } : t)), pos: P.pos });
+  S.set("session", { ids: P.queue.slice(0, 200).map((t) => (lib.has(t.id) ? { id: t.id } : t)), pos: P.pos, label: P.srcLabel || "" });
 }
 function restoreSession() {
   const s = S.get("session", null);
   if (!s?.ids?.length) return;
   const q = s.ids.map((x) => (x.remote ? x : lib.get(x.id))).filter(Boolean);
   if (!q.length) return;
-  P.queue = q; P.pos = Math.min(Math.max(0, s.pos), q.length - 1);
+  P.queue = q; P.pos = Math.min(Math.max(0, s.pos), q.length - 1); P.srcLabel = s.label || "";
   const src = sourceFor(P.cur);
   if (src) {
     const at = savedPos();
@@ -564,13 +565,42 @@ function dragSeek(el) {
 // Sur iPhone, Apple bloque le réglage du volume par une page web : c'est les boutons du téléphone.
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const canSetVolume = !isIOS && (() => { try { const x = new Audio(); x.volume = 0.42; return Math.abs(x.volume - 0.42) < 0.01; } catch (_) { return true; } })();
+/* Volume sur iPhone : le seul moyen est de faire passer le son par le circuit audio du navigateur
+   (Web Audio). On ne l'active qu'au premier réglage, pour ne rien changer tant qu'on n'y touche pas. */
+const VOL = { ctx: null, gain: null };
+function routeVolume() {
+  if (VOL.ctx) return true;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return false;
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    const at = audio.currentTime, playing = !audio.paused;
+    VOL.ctx = new AC();
+    audio.crossOrigin = "anonymous";
+    const src = VOL.ctx.createMediaElementSource(audio);
+    VOL.gain = VOL.ctx.createGain();
+    src.connect(VOL.gain).connect(VOL.ctx.destination);
+    // le morceau en cours doit être rechargé avec l'autorisation CORS, sinon le son serait muet
+    if (P.cur && audio.currentSrc && !audio.currentSrc.startsWith("blob:")) { reloadCurrent(at); if (playing) audio.play().catch(() => {}); }
+    VOL.ctx.resume().catch(() => {});
+    VOL.ctx.addEventListener("statechange", () => { if (VOL.ctx.state !== "running" && !audio.paused) VOL.ctx.resume().catch(() => {}); });
+    audio.addEventListener("play", () => { if (VOL.ctx.state !== "running") VOL.ctx.resume().catch(() => {}); });
+    return true;
+  } catch (e) { console.warn(e); VOL.ctx = null; return false; }
+}
 function setVolume(v) {
-  audio.volume = v; S.set("volume", v);
+  v = Math.max(0, Math.min(1, v));
+  if (canSetVolume) audio.volume = v;
+  else if (VOL.ctx || v < 0.999) { if (routeVolume()) VOL.gain.gain.setTargetAtTime(v * v, VOL.ctx.currentTime, 0.015); }
+  S.set("volume", v);
+  const f = $("#npVolFill"); if (f) f.style.transform = `scaleX(${v})`;
+  const tr = $("#npVolTrack"); if (tr) tr.setAttribute("aria-valuenow", Math.round(v * 100));
   for (const r of [$("#volume"), $("#npVolume")]) { r.value = v; r.style.setProperty("--p", v * 100 + "%"); }
 }
 
 /* -------- File d'attente -------- */
 function renderQueue() {
+  if (typeof renderNpQueue === "function") renderNpQueue();
   const t = P.cur;
   $("#queueNow").innerHTML = t ? qItem(t, -1, true) : `<div class="sub" style="padding:8px">Rien en cours de lecture</div>`;
   const rest = P.queue.slice(P.pos + 1);
@@ -779,7 +809,7 @@ async function startStation(g) {
     if (!first.length) first = await month;
     clearTimeout(slow);
     if (!first.length) { toast("Station vide pour le moment"); return; }
-    playList(shuffleArr(first.slice()), 0);
+    playList(shuffleArr(first.slice()), 0, { label: "Station " + ((GENRES.find(([x]) => x === g) || [])[1] || g) });
     const station = P.queue;
     month.then((more) => {
       if (P.queue !== station) return; // on a lancé autre chose entre-temps
@@ -1326,7 +1356,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
@@ -1358,7 +1388,7 @@ function warmTabs() {
   });
 }
 window.addEventListener("DOMContentLoaded", async function init() {
-  setVolume(S.get("volume", 0.8));
+  setVolume(canSetVolume ? S.get("volume", 0.8) : 1); // iPhone : on part du volume du téléphone
   updateModes();
   try {
     await DB.open();

@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Musique">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -24,6 +24,8 @@
     <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6M3 17h3.5c2 0 3.1-1 4.2-2.6l2.6-4C14.4 8.8 15.6 7 18 7h2.5M17.5 4l3 3-3 3M13.6 14.6c1.1 1.6 2.2 2.4 4.4 2.4h2.5M17.5 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19m-3-3 3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5m3 3-3-3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-vol-low" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-infinity" viewBox="0 0 24 24"><path d="M7.2 8.5a3.5 3.5 0 1 0 0 7c2.3 0 3.4-1.8 4.8-3.5s2.5-3.5 4.8-3.5a3.5 3.5 0 1 1 0 7c-2.3 0-3.4-1.8-4.8-3.5S9.5 8.5 7.2 8.5z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
     <symbol id="i-airplay" viewBox="0 0 24 24"><path d="M6.5 17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M12 13.5 17 20H7z" fill="currentColor"/></symbol>
     <symbol id="i-vol-high" viewBox="0 0 24 24"><path d="M3 9.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 9.5a3.5 3.5 0 0 1 0 5M16 7a7 7 0 0 1 0 10M18.5 4.5a10.5 10.5 0 0 1 0 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6.5h11M4 11.5h11M4 16.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 13v5.3a1.9 1.9 0 1 1-1.2-1.8V12.5l3.2-.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -153,6 +155,24 @@
   <div class="np-bg" id="npBg"></div>
   <button class="np-close" id="npClose" title="Fermer"><svg><use href="#i-chev"/></svg></button>
   <div class="np-inner">
+    <div class="np-head" id="npHead">
+      <div class="np-head-art" id="npHeadArt"></div>
+      <div class="np-head-txt"><div class="np-head-t" id="npHeadTitle"></div><div class="np-head-a" id="npHeadArtist"></div></div>
+      <button class="np-love" id="npHeadLove" title="Favori"><svg><use href="#i-heart"/></svg></button>
+      <button class="np-love" id="npHeadMore" title="Plus"><svg><use href="#i-more"/></svg></button>
+    </div>
+    <div class="np-queue" id="npQueueView">
+      <div class="nq-hist" id="nqHist"></div>
+      <div class="nq-bar" id="nqBar">
+        <div class="nq-bar-txt"><div class="nq-h">À suivre</div><div class="nq-src" id="nqSrc"></div></div>
+        <div class="nq-modes">
+          <button class="nq-mode" id="nqShuffle" title="Lecture aléatoire"><svg><use href="#i-shuffle"/></svg></button>
+          <button class="nq-mode" id="nqRepeat" title="Répéter"><svg><use href="#i-repeat"/></svg><b>1</b></button>
+        </div>
+      </div>
+      <div class="nq-list" id="nqList"></div>
+      <div class="nq-foot"><button id="nqClear">Effacer la file d'attente</button></div>
+    </div>
     <div class="np-art" id="npArt"></div>
     <div class="np-panel">
       <div class="np-meta">
@@ -169,10 +189,11 @@
         <button class="ctl np-play" id="npPlay"><svg><use href="#i-play"/></svg></button>
         <button class="ctl" id="npNext"><svg class="wide"><use href="#i-next"/></svg></button>
       </div>
-      <div class="np-vol">
-        <svg><use href="#i-vol-low"/></svg>
-        <input type="range" id="npVolume" min="0" max="1" step="0.01" value="0.8">
-        <svg><use href="#i-vol-high"/></svg>
+      <div class="np-vol" id="npVolBox">
+        <svg class="vol-lo"><use href="#i-vol-low"/></svg>
+        <div class="vol-track" id="npVolTrack" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><div class="vol-fill" id="npVolFill"></div></div>
+        <svg class="vol-hi"><use href="#i-vol-high"/></svg>
+        <input type="range" id="npVolume" min="0" max="1" step="0.01" value="0.8" hidden>
       </div>
       <div class="np-vol-ios" id="npVolIos" hidden><svg><use href="#i-vol-high"/></svg><span>Volume : boutons de ton iPhone</span></div>
       <div class="np-tools">
@@ -192,10 +213,11 @@
 <div class="modal" id="modal"></div>
 
 <audio id="audio" preload="metadata" x-webkit-airplay="allow"></audio>
-<script src="tags.js?v=10"></script>
-<script src="app.js?v=10"></script>
-<script src="rapfr.js?v=10"></script>
-<script src="lyrics.js?v=10"></script>
-<script src="motion.js?v=10"></script>
+<script src="tags.js?v=11"></script>
+<script src="app.js?v=11"></script>
+<script src="rapfr.js?v=11"></script>
+<script src="lyrics.js?v=11"></script>
+<script src="motion.js?v=11"></script>
+<script src="queue.js?v=11"></script>
 </body>
 </html>
