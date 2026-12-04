@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Musique</title>
+<meta name="theme-color" content="#1c1c1e">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Musique">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.6v14.8c0 .8.9 1.3 1.6.8l11.5-7.4c.6-.4.6-1.2 0-1.6L8.6 3.8C7.9 3.3 7 3.8 7 4.6z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-next" viewBox="0 0 32 24"><path d="M3 5.2v13.6c0 .8.9 1.2 1.5.8l10-6.8c.5-.4.5-1.2 0-1.6l-10-6.8C3.9 4 3 4.4 3 5.2zm13.5 0v13.6c0 .8.9 1.2 1.5.8l10-6.8c.5-.4.5-1.2 0-1.6l-10-6.8c-.6-.4-1.5 0-1.5.8z" fill="currentColor"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 32 24"><path d="M29 5.2v13.6c0 .8-.9 1.2-1.5.8l-10-6.8c-.5-.4-.5-1.2 0-1.6l10-6.8c.6-.4 1.5 0 1.5.8zm-13.5 0v13.6c0 .8-.9 1.2-1.5.8L4 12.8c-.5-.4-.5-1.2 0-1.6l10-6.8c.6-.4 1.5 0 1.5.8z" fill="currentColor"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6M3 17h3.5c2 0 3.1-1 4.2-2.6l2.6-4C14.4 8.8 15.6 7 18 7h2.5M17.5 4l3 3-3 3M13.6 14.6c1.1 1.6 2.2 2.4 4.4 2.4h2.5M17.5 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19m-3-3 3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5m3 3-3-3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-vol-low" viewBox="0 0 24 24"><path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/><path d="M14.5 9.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-vol-high" viewBox="0 0 24 24"><path d="M3 9.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path d="M13.5 9.5a3.5 3.5 0 0 1 0 5M16 7a7 7 0 0 1 0 10M18.5 4.5a10.5 10.5 0 0 1 0 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6.5h11M4 11.5h11M4 16.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 13v5.3a1.9 1.9 0 1 1-1.2-1.8V12.5l3.2-.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm-2 5.3 5.5 3.2-5.5 3.2z" fill="currentColor"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2" fill="currentColor"/><rect x="13" y="13" width="7.5" height="7.5" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.3" fill="currentColor"/><path d="M8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5.2 5.2a9.6 9.6 0 0 0 0 13.6M18.8 5.2a9.6 9.6 0 0 1 0 13.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 20c.8-3.6 3.8-6 7.5-6s6.7 2.4 7.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-album" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M17.5 3.5v11.6a3 3 0 1 1-1.6-2.6V7.2L9.5 8.7v8.4a3 3 0 1 1-1.6-2.6V6.1z" fill="currentColor"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5v8m-3.3-3.2L12 15.6l3.3-3.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor"/><path d="m8 12.2 2.7 2.7L16.2 9.3" fill="none" stroke="var(--bg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="4.5" cy="6.5" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11m-4-4 4 4 4-4M5 18.5h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-lyrics" viewBox="0 0 24 24"><path d="M5 4.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7.5L7 21v-3.5H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.2 12.6c0-1.6.6-2.7 1.9-3.3M12.6 12.6c0-1.6.6-2.7 1.9-3.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-heart-f" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.4-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+  <!-- Barre latérale -->
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-ico"><svg><use href="#i-note"/></svg></span>Musique</div>
+    <label class="search">
+      <svg><use href="#i-search"/></svg>
+      <input id="search" type="search" placeholder="Rechercher" autocomplete="off" spellcheck="false">
+    </label>
+    <nav class="nav">
+      <a data-route="home"><svg><use href="#i-home"/></svg>Accueil</a>
+      <a data-route="browse"><svg><use href="#i-grid"/></svg>Nouveautés</a>
+      <a data-route="radio"><svg><use href="#i-radio"/></svg>Radio</a>
+      <a data-route="rapfr"><svg><use href="#i-mic"/></svg>Rap FR</a>
+    </nav>
+    <div class="nav-title">Bibliothèque</div>
+    <nav class="nav">
+      <a data-route="recent"><svg><use href="#i-clock"/></svg>Ajouts récents</a>
+      <a data-route="artists"><svg><use href="#i-mic"/></svg>Artistes</a>
+      <a data-route="albums"><svg><use href="#i-album"/></svg>Albums</a>
+      <a data-route="songs"><svg><use href="#i-note"/></svg>Morceaux</a>
+      <a data-route="loved"><svg><use href="#i-heart"/></svg>Favoris</a>
+    </nav>
+    <div class="nav-title nav-title-row">Playlists <button class="mini-btn" id="newPlaylist" title="Nouvelle playlist"><svg><use href="#i-plus"/></svg></button></div>
+    <nav class="nav" id="playlistNav"></nav>
+    <div class="sidebar-foot">
+      <button class="import-btn" id="importBtn"><svg><use href="#i-import"/></svg>Importer des fichiers</button>
+      <input type="file" id="fileInput" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg,.opus,.aac" multiple hidden>
+    </div>
+  </aside>
+
+  <!-- Zone principale -->
+  <div class="main-col">
+    <!-- Lecteur en haut, comme sur le web -->
+    <header class="player">
+      <div class="transport">
+        <button class="ctl ctl-sm" id="shuffleBtn" title="Aléatoire"><svg><use href="#i-shuffle"/></svg></button>
+        <button class="ctl" id="prevBtn" title="Précédent"><svg class="wide"><use href="#i-prev"/></svg></button>
+        <button class="ctl ctl-play" id="playBtn" title="Lecture"><svg><use href="#i-play"/></svg></button>
+        <button class="ctl" id="nextBtn" title="Suivant"><svg class="wide"><use href="#i-next"/></svg></button>
+        <button class="ctl ctl-sm" id="repeatBtn" title="Répéter"><svg><use href="#i-repeat"/></svg><span class="rep-one">1</span></button>
+      </div>
+
+      <div class="lcd" id="lcd">
+        <button class="lcd-art" id="lcdArt" title="Ouvrir le lecteur"><div class="art-ph"><svg><use href="#i-note"/></svg></div></button>
+        <div class="lcd-body">
+          <div class="lcd-empty" id="lcdEmpty"><svg><use href="#i-note"/></svg></div>
+          <div class="lcd-text" id="lcdText" hidden>
+            <div class="lcd-title" id="lcdTitle"></div>
+            <div class="lcd-sub" id="lcdSub"></div>
+          </div>
+          <div class="lcd-times" id="lcdTimes" hidden><span id="tCur">0:00</span><span id="tRem">-0:00</span></div>
+          <div class="lcd-progress" id="progress"><div class="lcd-buf" id="buf"></div><div class="lcd-fill" id="fill"></div></div>
+        </div>
+        <button class="lcd-more" id="lcdMore" title="Plus"><svg><use href="#i-more"/></svg></button>
+      </div>
+
+      <div class="right-ctl">
+        <div class="volume">
+          <svg><use href="#i-vol-low"/></svg>
+          <input type="range" id="volume" min="0" max="1" step="0.01" value="0.8">
+          <svg><use href="#i-vol-high"/></svg>
+        </div>
+        <button class="ctl ctl-sm" id="lyricsBtn" title="Paroles"><svg><use href="#i-lyrics"/></svg></button>
+        <button class="ctl ctl-sm" id="queueBtn" title="À suivre"><svg><use href="#i-queue"/></svg></button>
+      </div>
+    </header>
+
+    <main class="content" id="content"></main>
+  </div>
+
+  <!-- Panneau À suivre -->
+  <aside class="queue" id="queue" aria-hidden="true">
+    <div class="queue-head">
+      <div class="queue-tabs"><b>À suivre</b></div>
+      <button class="link-btn" id="clearQueue">Effacer</button>
+    </div>
+    <div class="queue-now" id="queueNow"></div>
+    <div class="queue-sub">Ensuite</div>
+    <div class="queue-list" id="queueList"></div>
+  </aside>
+</div>
+
+<!-- Barre d'onglets (téléphone) -->
+<nav class="tabbar" id="tabbar">
+  <a data-route="home"><svg><use href="#i-home"/></svg><span>Accueil</span></a>
+  <a data-route="browse"><svg><use href="#i-grid"/></svg><span>Nouveautés</span></a>
+  <a data-route="rapfr"><svg><use href="#i-mic"/></svg><span>Rap FR</span></a>
+  <a data-route="library"><svg><use href="#i-album"/></svg><span>Bibliothèque</span></a>
+  <a data-route="find"><svg><use href="#i-search"/></svg><span>Rechercher</span></a>
+</nav>
+
+<!-- Paroles en panneau -->
+<aside class="queue lyr-panel" id="lyrPanel" aria-hidden="true">
+  <div class="queue-head"><div class="queue-tabs"><b>Paroles</b> <span class="sub" id="lyrSrc"></span></div>
+    <div class="ly-off" id="lyrOffset" hidden title="Décaler les paroles si elles sont en avance ou en retard"><button id="lyrLate">−</button><span id="lyrOffVal">0,0 s</span><button id="lyrEarly">+</button></div></div>
+  <div class="lyrics" id="lyrSide"></div>
+</aside>
+
+<!-- Lecteur plein écran -->
+<div class="np" id="np" aria-hidden="true">
+  <div class="np-bg" id="npBg"></div>
+  <button class="np-close" id="npClose" title="Fermer"><svg><use href="#i-chev"/></svg></button>
+  <div class="np-inner">
+    <div class="np-art" id="npArt"></div>
+    <div class="np-panel">
+      <div class="np-meta">
+        <div>
+          <div class="np-title" id="npTitle">Aucune lecture</div>
+          <div class="np-artist" id="npArtist"></div>
+        </div>
+        <div style="display:flex;gap:8px"><button class="np-love" id="npLyricsBtn" title="Paroles"><svg><use href="#i-lyrics"/></svg></button><button class="np-love" id="npLove" title="Favori"><svg><use href="#i-heart"/></svg></button></div>
+      </div>
+      <div class="np-progress" id="npProgress"><div class="np-fill" id="npFill"></div></div>
+      <div class="np-times"><span id="npCur">0:00</span><span id="npRem">-0:00</span></div>
+      <div class="np-ctl">
+        <button class="ctl" id="npPrev"><svg class="wide"><use href="#i-prev"/></svg></button>
+        <button class="ctl np-play" id="npPlay"><svg><use href="#i-play"/></svg></button>
+        <button class="ctl" id="npNext"><svg class="wide"><use href="#i-next"/></svg></button>
+      </div>
+      <div class="np-vol">
+        <svg><use href="#i-vol-low"/></svg>
+        <input type="range" id="npVolume" min="0" max="1" step="0.01" value="0.8">
+        <svg><use href="#i-vol-high"/></svg>
+      </div>
+    </div>
+    <div class="lyrics lyrics-big" id="lyrBig"></div>
+  </div>
+</div>
+
+<div class="drop" id="drop"><div class="drop-card"><svg><use href="#i-import"/></svg><b>Dépose tes morceaux ici</b><span>MP3, M4A, FLAC, WAV, OGG — ils restent sur ton ordinateur</span></div></div>
+<div class="menu" id="menu" role="menu"></div>
+<div class="toast" id="toast"></div>
+<div class="modal" id="modal"></div>
+
+<audio id="audio" preload="metadata"></audio>
+<script src="tags.js"></script>
+<script src="app.js"></script>
+<script src="rapfr.js"></script>
+<script src="lyrics.js"></script>
+</body>
+</html>
