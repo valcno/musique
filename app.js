@@ -629,6 +629,11 @@ const ROOTS = new Set(["home", "browse", "radio", "rapfr", "library", "find"]);
 let navDir = "tab", navDepth = history.state?.depth || 0, pendingScroll = null;
 const tabScroll = {};
 function go(r, push = true) {
+  // aller vers une page depuis le lecteur ou un panneau : on les referme pour que la page s'affiche devant
+  if (push) {
+    if ($("#np").classList.contains("open")) { $("#np").classList.remove("open", "lyr", "qmode"); $("#npLyricsBtn")?.classList.remove("on"); document.body.classList.remove("np-open"); $("#np").setAttribute("aria-hidden", "true"); }
+    if (matchMedia("(max-width: 760px)").matches && typeof closeSidePanels === "function") closeSidePanels();
+  }
   if (r === route && push) { content.scrollTo({ top: 0, behavior: "smooth" }); return; }
   if (ROOTS.has(route.split(":")[0])) tabScroll[route] = content.scrollTop;
   if (push) history.replaceState({ ...(history.state || {}), r: route, scroll: content.scrollTop, depth: navDepth }, "", location.hash || "#" + encodeURIComponent(route));
@@ -1028,9 +1033,10 @@ function openMenu(x, y, entries, head) {
   const top = head ? `<div class="menu-head">${artHtml(head)}<div><b>${esc(head.title)}</b><span>${esc(head.artist || "")}</span></div></div>` : "";
   const fns = [];
   // chaque option a sa petite pastille de couleur, comme dans les Réglages de l'iPhone
-  const chip = (e) => !e.icon ? "" : `<span class="mi-ico" style="--c:${e.danger ? "#ff3b30" : MENU_TONE[e.icon] || "#8e8e93"}">${e.icon ? ico(e.icon) : ""}</span>`;
-  const btn = (e) => { fns.push(e.fn); return `<button class="mi${e.danger ? " danger" : ""}" data-mi="${fns.length - 1}">${chip(e)}<span class="mi-t">${esc(e.text)}</span>${e.checked ? ico("check", "mi-check") : ""}</button>`; };
-  const qbtn = (e) => { fns.push(e.fn); return `<button class="mq${e.on ? " on" : ""}" data-mi="${fns.length - 1}"><span class="mq-ico" style="--c:${MENU_TONE[e.icon] || "#8e8e93"}">${ico(e.icon)}</span><span>${esc(e.text)}</span></button>`; };
+  // sobre comme sur Apple Music : le texte à gauche, une icône monochrome à droite
+  const chip = (e) => !e.icon ? "" : `<span class="mi-ico">${ico(e.icon)}</span>`;
+  const btn = (e) => { fns.push(e.fn); return `<button class="mi${e.danger ? " danger" : ""}" data-mi="${fns.length - 1}"><span class="mi-t">${esc(e.text)}</span>${e.checked ? ico("check", "mi-check") : ""}${chip(e)}</button>`; };
+  const qbtn = (e) => { fns.push(e.fn); return `<button class="mq${e.on ? " on" : ""}" data-mi="${fns.length - 1}"><span class="mq-ico">${ico(e.icon)}</span><span>${esc(e.text)}</span></button>`; };
   // les options sont rangées par blocs arrondis (un bloc entre deux séparateurs)
   let html = "", grp = [], quick = "";
   const flush = () => { if (grp.length) html += `<div class="menu-group">${grp.join("")}</div>`; grp = []; };
@@ -1464,7 +1470,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
