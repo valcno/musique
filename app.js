@@ -324,14 +324,43 @@ function playList(items, start = 0, opts = {}) {
   loadCurrent(true);
 }
 function shuffleArr(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+/* -------- Lecture fiable (iPhone : arrière-plan, veille, liens qui expirent) -------- */
+let wantPlay = false, retried = null, switching = false;
+function setSrc(src, at) {
+  curSrc = src; switching = true; audio.src = src;
+  if (at > 1) audio.addEventListener("loadedmetadata", () => { if (at < (audio.duration || Infinity) - 2) { audio.currentTime = at; tick(); } }, { once: true });
+}
+// recharge le morceau en cours là où il en était (lien expiré, appli restée en veille)
+function reloadCurrent(at) {
+  const t = P.cur; if (!t) return false;
+  const src = sourceFor(t); if (!src) return false;
+  setSrc(src, at ?? audio.currentTime);
+  return true;
+}
+async function safePlay() {
+  if (!P.cur) return;
+  wantPlay = true; setPlayIcons(true);
+  if (!audio.currentSrc || audio.error || audio.networkState === 3) reloadCurrent(audio.currentTime || savedPos());
+  try { await audio.play(); }
+  catch (e) {
+    if (e.name === "AbortError") return;
+    if (e.name === "NotAllowedError") { wantPlay = false; setPlayIcons(); return; }
+    try { reloadCurrent(); await audio.play(); }
+    catch (e2) { if (e2.name !== "AbortError") { wantPlay = false; setPlayIcons(); toast("Lecture impossible, vérifie ta connexion"); } }
+  }
+}
+function safePause() { wantPlay = false; audio.pause(); savePos(); setPlayIcons(); }
+function savedPos() { const p = S.get("pos", null); return p && P.cur && p.id === P.cur.id ? p.t : 0; }
+function savePos() { if (P.cur && audio.currentTime > 0) S.set("pos", { id: P.cur.id, t: audio.currentTime }); }
+
 function loadCurrent(autoplay) {
   const t = P.cur;
   if (!t) return;
   const src = sourceFor(t);
   if (!src) { toast("Morceau illisible"); return; }
-  curSrc = src;
-  audio.src = src;
-  if (autoplay) audio.play().catch((e) => { if (e.name !== "AbortError") console.warn(e); });
+  retried = null;
+  setSrc(src, 0);
+  if (autoplay) safePlay();
   markPlayed(t);
   updateNowPlaying();
   renderQueue();
@@ -352,14 +381,14 @@ function togglePlay() {
     if (items.length) playList(items, 0);
     return;
   }
-  if (audio.paused) audio.play(); else audio.pause();
+  if (audio.paused) safePlay(); else safePause();
 }
 function next(auto) {
   if (!P.queue.length) return;
-  if (auto && P.repeat === 2) { audio.currentTime = 0; audio.play(); return; }
+  if (auto && P.repeat === 2) { audio.currentTime = 0; safePlay(); return; }
   if (P.pos < P.queue.length - 1) P.pos++;
   else if (P.repeat === 1 || !auto) P.pos = 0;
-  else { audio.pause(); audio.currentTime = 0; P.pos = 0; loadCurrent(false); return; }
+  else { safePause(); audio.currentTime = 0; P.pos = 0; loadCurrent(false); return; }
   loadCurrent(true);
 }
 function prev() {
@@ -409,16 +438,17 @@ function restoreSession() {
   P.queue = q; P.pos = Math.min(Math.max(0, s.pos), q.length - 1);
   const src = sourceFor(P.cur);
   if (src) {
-    curSrc = src; audio.src = src; audio.preload = "metadata";
-    const pos = S.get("pos", null);
-    if (pos && pos.id === P.cur.id && pos.t > 2) audio.addEventListener("loadedmetadata", () => { if (pos.t < audio.duration - 2) { audio.currentTime = pos.t; tick(); } }, { once: true });
+    const at = savedPos();
+    audio.preload = "metadata"; setSrc(src, at);
+    // l'iPhone ne charge rien avant le premier « lecture » : on affiche quand même où on en était
+    if (at > 1) setTimeout(() => { if (!audio.currentTime) showTime(at, P.cur.duration || 0); }, 0);
   }
   updateNowPlaying(); renderQueue();
 }
 
 /* -------- Affichage du lecteur -------- */
-function setPlayIcons() {
-  const playing = !audio.paused;
+function setPlayIcons(force) {
+  const playing = force === true || (!audio.paused && !audio.ended);
   for (const b of [$("#playBtn"), $("#npPlay")]) b.querySelector("use").setAttribute("href", playing ? "#i-pause" : "#i-play");
   $("#playBtn").title = playing ? "Pause" : "Lecture";
   $("#np").classList.toggle("paused", !playing);
@@ -444,7 +474,8 @@ function updateNowPlaying() {
   document.dispatchEvent(new CustomEvent("trackchange", { detail: t }));
   if ("mediaSession" in navigator && t) {
     const art = coverOf(t, true);
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || "", artwork: art ? [{ src: art, sizes: "512x512" }] : [] });
+    const sizes = [96, 256, 512].map((n) => ({ src: art && /mzstatic/.test(art) ? art.replace(/\/\d+x\d+(bb)?\./, `/${n}x${n}bb.`) : art, sizes: `${n}x${n}`, type: "image/jpeg" }));
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist || "", album: t.album || "", artwork: art ? sizes : [{ src: new URL("icons/icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }] });
   }
 }
 function markRow(r) {
@@ -460,7 +491,14 @@ function updateLove() {
   b.querySelector("use").setAttribute("href", t?.loved ? "#i-heart-f" : "#i-heart");
   b.style.visibility = P.cur ? "" : "hidden";
 }
+function showTime(c, d) {
+  const pct = d ? Math.min(100, (c / d) * 100) : 0;
+  $("#fill").style.width = pct + "%"; $("#npFill").style.width = pct + "%";
+  $("#tCur").textContent = fmt(c); $("#tRem").textContent = "-" + fmt(Math.max(0, d - c));
+  $("#npCur").textContent = fmt(c); $("#npRem").textContent = "-" + fmt(Math.max(0, d - c));
+}
 function tick() {
+  if (document.hidden) return; // rien à dessiner quand l'appli est en arrière-plan
   const d = audio.duration || P.cur?.duration || 0, c = audio.currentTime || 0;
   const pct = d ? (c / d) * 100 : 0;
   $("#fill").style.width = pct + "%"; $("#npFill").style.width = pct + "%";
@@ -1114,29 +1152,68 @@ $("#lcdArt").onclick = openNP; $("#npClose").onclick = closeNP;
 $("#lcdMore").onclick = (e) => { if (P.cur) { const r = e.currentTarget.getBoundingClientRect(); trackMenu(P.cur, r.left - 100, r.bottom + 6); } };
 $("#npLove").onclick = () => { const l = P.cur && lib.get(P.cur.id); if (l) toggleLove(l); else if (P.cur) { downloadItem(P.cur).then((t) => t && toggleLove(t)); } };
 
-audio.addEventListener("play", setPlayIcons);
-audio.addEventListener("pause", setPlayIcons);
+audio.addEventListener("play", () => setPlayIcons());
+audio.addEventListener("playing", () => { switching = false; setPlayIcons(); updatePosState(); });
+audio.addEventListener("loadeddata", () => { switching = false; });
+audio.addEventListener("pause", () => {
+  // pause imposée par l'iPhone (appel, Siri, autre appli) : l'affichage suit, sans relancer tout seul
+  if (!audio.ended && !switching) wantPlay = false;
+  setPlayIcons(); savePos(); updatePosState();
+});
 audio.addEventListener("timeupdate", tick);
 let lastPosSave = 0;
-audio.addEventListener("timeupdate", () => { if (P.cur && Date.now() - lastPosSave > 4000) { lastPosSave = Date.now(); S.set("pos", { id: P.cur.id, t: audio.currentTime }); } });
+audio.addEventListener("timeupdate", () => { if (P.cur && Date.now() - lastPosSave > 3000) { lastPosSave = Date.now(); savePos(); } });
+audio.addEventListener("seeked", () => { updatePosState(); savePos(); });
+audio.addEventListener("ratechange", updatePosState);
+audio.addEventListener("loadedmetadata", updatePosState);
 audio.addEventListener("durationchange", tick);
 audio.addEventListener("progress", tick);
 audio.addEventListener("ended", () => next(true));
 let errCount = 0;
 audio.addEventListener("error", () => {
   if (!P.cur || audio.src !== curSrc) return;
+  // 1re erreur sur ce morceau : souvent un lien expiré après une longue pause, on recharge au même endroit
+  if (retried !== P.cur.id && navigator.onLine !== false) {
+    retried = P.cur.id;
+    if (reloadCurrent(savedPos() || 0)) { if (wantPlay) audio.play().catch(() => setPlayIcons()); return; }
+  }
+  if (navigator.onLine === false) { wantPlay = false; setPlayIcons(); toast("Pas de connexion : lecture en pause"); return; }
   toast(`Lecture impossible : « ${P.cur.title} »`);
   if (++errCount < 4 && P.queue.length > 1) setTimeout(() => next(true), 600);
 });
-audio.addEventListener("playing", () => { errCount = 0; });
+audio.addEventListener("playing", () => { errCount = 0; retried = null; });
+// réseau qui coupe puis revient (métro, wifi) : on reprend si on était en lecture
+window.addEventListener("online", () => { if (wantPlay && audio.paused) safePlay(); });
+
+/* -------- Arrière-plan / retour dans l'appli -------- */
+function onHide() { savePos(); saveSession(); }
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return onHide();
+  // retour au premier plan : l'affichage colle de nouveau à l'audio
+  setPlayIcons(); tick(); updatePosState();
+});
+window.addEventListener("pagehide", onHide);
+window.addEventListener("pageshow", (e) => { if (e.persisted) { setPlayIcons(); tick(); } });
+
+/* -------- Écran verrouillé : barre de progression et commandes -------- */
+function updatePosState() {
+  const ms = navigator.mediaSession;
+  if (!ms?.setPositionState) return;
+  const d = audio.duration;
+  try {
+    if (d && isFinite(d)) ms.setPositionState({ duration: d, playbackRate: audio.playbackRate || 1, position: Math.min(d, Math.max(0, audio.currentTime)) });
+  } catch (_) {}
+}
 
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => audio.play());
-  ms.setActionHandler("pause", () => audio.pause());
-  ms.setActionHandler("nexttrack", () => next(false));
-  ms.setActionHandler("previoustrack", prev);
-  try { ms.setActionHandler("seekto", (d) => { audio.currentTime = d.seekTime; }); } catch {}
+  const h = (a, f) => { try { ms.setActionHandler(a, f); } catch (_) {} };
+  h("play", () => safePlay());
+  h("pause", () => safePause());
+  h("stop", () => safePause());
+  h("nexttrack", () => next(false));
+  h("previoustrack", () => { if (audio.currentTime > 3) { audio.currentTime = 0; updatePosState(); } else prev(); });
+  h("seekto", (d) => { if (d.fastSeek && audio.fastSeek) audio.fastSeek(d.seekTime); else audio.currentTime = d.seekTime; updatePosState(); });
 }
 
 document.addEventListener("keydown", (e) => {

@@ -21,10 +21,14 @@ function onContentScroll() {
   const y = content.scrollTop;
   topbar.classList.toggle("solid", y > 6);
   let titled = false;
-  if (heading && heading.isConnected) titled = heading.getBoundingClientRect().bottom < topbar.getBoundingClientRect().bottom + 4;
+  if (heading && heading.isConnected && isMobile()) titled = heading.getBoundingClientRect().bottom < topbar.offsetHeight + 4;
   topbar.classList.toggle("titled", titled);
 }
-content.addEventListener("scroll", onContentScroll, { passive: true });
+let scrollQueued = false;
+content.addEventListener("scroll", () => {
+  if (scrollQueued) return; scrollQueued = true;
+  requestAnimationFrame(() => { scrollQueued = false; onContentScroll(); });
+}, { passive: true });
 document.addEventListener("pagerendered", updateTopbar);
 $("#tbBack").addEventListener("click", () => goBack());
 mobile.addEventListener("change", updateTopbar);

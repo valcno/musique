@@ -118,16 +118,23 @@ function syncLyrics(force) {
     }
   }
 }
-(function loop() { if (lyOpen() && !audio.paused) syncLyrics(false); requestAnimationFrame(loop); })();
+// boucle seulement quand les paroles sont visibles et que ça joue (économise la batterie)
+let lyLoopOn = false;
+function lyLoop() { if (!lyOpen() || audio.paused || document.hidden) { lyLoopOn = false; return; } syncLyrics(false); requestAnimationFrame(lyLoop); }
+function startLyLoop() { if (!lyLoopOn && lyOpen() && !audio.paused) { lyLoopOn = true; requestAnimationFrame(lyLoop); } }
+audio.addEventListener("playing", startLyLoop);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { LY.userScroll = 0; syncLyrics(true); startLyLoop(); } });
+for (const el of ["#lyrPanel", "#np"]) new MutationObserver(startLyLoop).observe($(el), { attributes: true, attributeFilter: ["class"] });
 audio.addEventListener("timeupdate", () => { if (lyOpen()) syncLyrics(false); });
 audio.addEventListener("seeked", () => { LY.userScroll = 0; if (lyOpen()) syncLyrics(true); });
 for (const el of [lyrSide, lyrBig]) {
   el.addEventListener("wheel", () => { LY.userScroll = Date.now(); }, { passive: true });
+  el.addEventListener("touchmove", () => { LY.userScroll = Date.now(); }, { passive: true });
   el.addEventListener("click", (e) => {
     const p = e.target.closest(".ly[data-li]");
     if (!p || !LY.synced || P.cur?.id !== LY.key) return;
     const l = LY.lines[+p.dataset.li];
-    if (l?.t != null) { audio.currentTime = l.t; LY.userScroll = 0; if (audio.paused) audio.play(); syncLyrics(true); }
+    if (l?.t != null) { audio.currentTime = l.t; LY.userScroll = 0; if (audio.paused) safePlay(); syncLyrics(true); }
   });
 }
 
