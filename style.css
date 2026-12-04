@@ -1516,3 +1516,13 @@ img { -webkit-user-drag: none; }
   /* boutons ronds sur les pochettes */
   .round { background: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: drop-shadow(0 1px 3px rgba(0,0,0,.5)); }
 }
+
+/* ======================== v22 ======================== */
+@media (max-width: 760px) {
+  /* outil actif (paroles, À suivre…) : petit cercle blanc transparent autour de l'icône */
+  .np-tool { width: 44px !important; height: 44px !important; border-radius: 50% !important; transition: background .25s ease, color .2s ease, transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+  .np-tool.on { background: rgba(255, 255, 255, .2) !important; color: #fff !important; }
+  /* favori : cœur blanc plein, bien visible sur tous les fonds */
+  #npLove.on, #npHeadLove.on { color: #fff !important; }
+}
+.menu .menu-quick button.mq.on .mq-ico svg { color: var(--text) !important; }
