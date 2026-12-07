@@ -205,6 +205,7 @@ async function autoCovers() {
   let n = 0, fixedMeta = 0;
   try {
     for (const t of [...lib.values()]) {
+      if (t.gone) continue;
       if (t.source === "local" && t.blob && !t.tagMeta) {
         try {
           const ext = (t.fileName || "x.mp3").split(".").pop();

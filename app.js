@@ -231,7 +231,7 @@ function artists() {
   }
   return [...m.values()].sort((a, b) => collator.compare(a.name, b.name));
 }
-async function saveTrack(t) { lib.set(t.id, t); await DB.put("tracks", t); }
+async function saveTrack(t) { if (t.gone) return; lib.set(t.id, t); await DB.put("tracks", t); } // un morceau supprimé ne revient pas (pochettes en arrière-plan)
 
 /* ======================== Import de fichiers ======================== */
 const AUDIO_EXT = /\.(mp3|m4a|mp4|aac|flac|wav|ogg|oga|opus|webm|aiff?|alac)$/i;
@@ -1272,9 +1272,26 @@ async function deleteTracks(ts) {
   const ok = await ask({ title: ts.length > 1 ? `Supprimer ${ts.length} morceaux ?` : `Supprimer « ${ts[0].title} » ?`, text: "Ils seront retirés de ta bibliothèque et de tes playlists. Les fichiers d'origine sur ton ordinateur ne sont pas touchés.", ok: "Supprimer", danger: true });
   if (!ok) return;
   const ids = new Set(ts.map((t) => t.id));
-  for (const t of ts) { lib.delete(t.id); await DB.del("tracks", t.id); }
+  for (const t of ts) { t.gone = true; lib.delete(t.id); await DB.del("tracks", t.id); }
   for (const p of playlists.values()) if (p.trackIds.some((id) => ids.has(id))) { p.trackIds = p.trackIds.filter((id) => !ids.has(id)); await DB.put("playlists", p); }
   toast(ts.length > 1 ? `${ts.length} morceaux supprimés` : "Morceau supprimé", "check");
+  renderSidebar(); render();
+}
+// Nettoyage demandé (v27) : ne garder que « Grand Palace » de SDM, une seule fois par appareil, après confirmation
+async function keepOnlyGrandPalace() {
+  if (S.get("cleanup27", false)) return;
+  const all = [...lib.values()];
+  const keep = all.filter((t) => /grand\s*palace/i.test(t.title || ""));
+  if (!keep.length) return; // pas de Grand Palace ici : on ne touche à rien
+  const drop = all.filter((t) => !keep.includes(t));
+  if (!drop.length) { S.set("cleanup27", true); return; }
+  const ok = await ask({ title: `Supprimer ${drop.length} morceau${drop.length > 1 ? "x" : ""} ?`, text: `Seul « ${keep[0].title} » de ${keep[0].artist || "SDM"} restera dans ta bibliothèque. Les fichiers d'origine ne sont pas touchés.`, ok: "Supprimer", danger: true });
+  S.set("cleanup27", true);
+  if (!ok) return;
+  const ids = new Set(drop.map((t) => t.id));
+  for (const t of drop) { t.gone = true; lib.delete(t.id); await DB.del("tracks", t.id); }
+  for (const p of playlists.values()) if (p.trackIds.some((id) => ids.has(id))) { p.trackIds = p.trackIds.filter((id) => !ids.has(id)); await DB.put("playlists", p); }
+  toast(`${drop.length} morceau${drop.length > 1 ? "x" : ""} supprimé${drop.length > 1 ? "s" : ""}`, "check");
   renderSidebar(); render();
 }
 async function newPlaylist(ids = [], suggested) {
@@ -1553,7 +1570,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
@@ -1602,6 +1619,7 @@ window.addEventListener("DOMContentLoaded", async function init() {
   history.replaceState({ r: route, depth: navDepth }, "", "#" + encodeURIComponent(route));
   if (route.startsWith("search:")) $("#search").value = route.slice(7);
   render();
+  setTimeout(keepOnlyGrandPalace, 900);
   setTimeout(autoCovers, 3000);
   setTimeout(warmTabs, 1200);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) setupUpdates();
