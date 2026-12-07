@@ -6,7 +6,7 @@
 "use strict";
 
 /* ======================== Lecture automatique ======================== */
-P.autoplay = S.get("autoplay", true);
+P.autoplay = false; // v28 : pas de sons du catalogue ajoutés tout seuls
 P.autoIds = new Set();
 let autoBusy = false;
 async function autoplayFill() {
@@ -125,7 +125,7 @@ EXTRA_PAGES.find = function () {
   if (!rs.length) return html;
   const block = `<div class="h2-row recent-head"><h2 class="h2">Récemment recherché</h2><button class="link-btn" data-clear-recent>Effacer</button></div>
     <div class="recent-q">${rs.map((q) => `<div class="rq" data-rq="${esc(q)}">${ico("search")}<span>${esc(q)}</span><button data-rq-x="${esc(q)}" aria-label="Retirer">${ico("close")}</button></div>`).join("")}</div>`;
-  return html.replace(`<div class="h2-row"><h2 class="h2">Parcourir</h2>`, block + `<div class="h2-row"><h2 class="h2">Parcourir</h2>`);
+  return html + block;
 };
 content.addEventListener("click", (e) => {
   if (e.target.closest("[data-clear-recent]")) { S.set("recentSearches", []); $(".recent-q")?.remove(); $(".recent-head")?.remove(); return; }

@@ -522,7 +522,7 @@ function saveSession() {
 function restoreSession() {
   const s = S.get("session", null);
   if (!s?.ids?.length) return;
-  const q = s.ids.map((x) => (x.remote ? x : lib.get(x.id))).filter(Boolean);
+  const q = s.ids.map((x) => lib.get(x.id)).filter(Boolean);
   if (!q.length) return;
   P.queue = q; P.pos = Math.min(Math.max(0, s.pos), q.length - 1); P.srcLabel = s.label || "";
   const src = sourceFor(P.cur);
@@ -734,6 +734,8 @@ function setActiveNav() {
   }
 }
 let renderToken = 0;
+// v28 : appli 100 % perso, rien du catalogue en ligne (Valentin ajoute ses sons lui-même)
+const ONLINE_ROUTES = new Set(["browse", "radio", "rapfr", "rapfrtop", "station", "rpl", "ialbum", "iartist"]);
 async function render() {
   const token = ++renderToken;
   setActiveNav();
@@ -743,6 +745,7 @@ async function render() {
     home: pageHome, browse: pageBrowse, radio: pageRadio, recent: pageRecent, artists: pageArtists, albums: pageAlbums,
     songs: pageSongs, loved: pageLoved, album: pageAlbum, artist: pageArtist, pl: pagePlaylist, rpl: pageRemotePlaylist, search: pageSearch, station: pageStation,
   }[name] || EXTRA_PAGES[name] || pageHome;
+  if (ONLINE_ROUTES.has(name)) { route = "home"; history.replaceState({ r: "home", depth: 0 }, "", "#home"); return render(); }
   view = { items: [] };
   try {
     const html = await page(arg, token);
@@ -828,36 +831,16 @@ function actBtns(t) {
 }
 
 /* -------- Accueil -------- */
-async function pageHome(_, token) {
+async function pageHome() {
   const libAl = albums().sort((a, b) => b.added - a.added).slice(0, 12);
-  const recentLocal = libTracks().filter((t) => t.lastPlayed);
-  const recentRemote = S.get("recentRemote", []).filter((t) => !lib.has(t.id));
-  const again = [...recentLocal, ...recentRemote].sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 12);
-  let top = [], pls = [];
-  if (!libAl.length) loading("Accueil");
-  try { [top, pls] = await Promise.all([trending("", 30), trendingPlaylists().catch(() => [])]); } catch (e) { if (!libAl.length && !again.length) throw e; }
-  if (token !== renderToken) return null;
-  lists.top = top; lists.again = again;
-  const heroes = top.slice(0, 2).map((t, i) => `
-    <div class="hero" data-playidx="${i}" data-list="top">
-      ${coverOf(t, true) ? `<img class="bg" src="${esc(coverOf(t, true))}" alt="">` : ""}<div class="shade"></div>
-      <div class="hero-in"><div class="hero-cover">${artHtml(t, true)}</div>
-        <div style="min-width:0"><div class="kick">${i ? "En tendance" : "N°1 cette semaine"}</div><div class="t">${esc(t.title)}</div><div class="s">${esc(t.artist)}</div>
-        <button class="pill white" data-playidx="${i}" data-list="top">${ico("play")} Écouter</button></div></div>
-    </div>`).join("");
+  const again = libTracks().filter((t) => t.lastPlayed).sort((a, b) => b.lastPlayed - a.lastPlayed).slice(0, 12);
+  const all = libTracks().sort((a, b) => (b.added || 0) - (a.added || 0));
+  lists.again = again;
   let h = `<h1 class="h1">Accueil</h1>`;
-  if (!lib.size && !again.length) h += `<div class="top-card" style="margin-bottom:26px;flex-direction:row;align-items:center;gap:20px">
-      <div class="brand-ico" style="width:56px;height:56px;border-radius:14px;flex:none">${ico("note")}</div>
-      <div style="flex:1"><b style="font-size:16px">Bienvenue dans ta musique</b><div class="sub" style="margin-top:3px">Importe tes propres fichiers ou télécharge gratuitement les morceaux du catalogue (bouton ${ico("down")} sur chaque titre). Tout reste sur ton appareil, sans pub.</div></div>
-      <button class="pill" data-act="import">${ico("import")} Importer</button></div>`;
-  if (heroes) h += `<div class="hero-row">${heroes}</div>`;
+  if (!lib.size) return h + emptyState("note", "Ta musique", "Importe tes propres fichiers : ils restent sur ton appareil, sans pub.", `<button class="pill" data-act="import">${ico("import")} Importer</button>`);
   if (again.length) h += sectionHead("Écouter à nouveau") + `<div class="shelf shelf-6">${again.map((t, i) => trackCard(t, i, "again")).join("")}</div>`;
   if (libAl.length) h += sectionHead("Ajouts récents", "recent") + `<div class="shelf shelf-6">${libAl.map(albumCard).join("")}</div>`;
-  if (top.length > 2) h += sectionHead("Top de la semaine", "browse") + songTable(top.slice(2, 14), { name: "main", genreCol: true });
-  if (pls.length) h += sectionHead("Playlists du moment") + `<div class="shelf shelf-6">${pls.slice(0, 12).map(remotePlCard).join("")}</div>`;
-  const disc = top.slice(14, 26);
-  lists.disc = disc;
-  if (disc.length) h += sectionHead("À découvrir") + `<div class="shelf shelf-6">${disc.map((t, i) => trackCard(t, i, "disc")).join("")}</div>`;
+  h += sectionHead("Morceaux", "songs") + songTable(all.slice(0, 20), { name: "main" });
   return h;
 }
 
@@ -928,8 +911,7 @@ EXTRA_PAGES.find = function () {
   setTimeout(() => $("#findInput")?.focus(), 50);
   return `<h1 class="h1">Rechercher</h1>
     <label class="search big-search">${ico("search")}<input id="findInput" type="search" placeholder="Artistes, titres, albums…" autocomplete="off" value="${esc($("#search").value)}"></label>
-    <div class="h2-row"><h2 class="h2">Parcourir</h2></div>
-    <div class="grid genre-grid">${GENRES.filter(([g]) => g).map(([g, l], i) => { const [a, b] = STATION_COLORS[i % STATION_COLORS.length]; return `<div class="genre-tile" data-station="${esc(g)}" style="background:linear-gradient(140deg,${a},${b})">${esc(l)}</div>`; }).join("")}</div>`;
+`;
 };
 content.addEventListener("input", (e) => {
   if (e.target.id !== "findInput") return;
@@ -942,7 +924,7 @@ content.addEventListener("keydown", (e) => { if (e.target.id === "findInput" && 
 
 /* -------- Bibliothèque -------- */
 const libEmpty = () => emptyState("note", "Ta bibliothèque est vide", "Importe tes fichiers audio (glisser-déposer marche aussi) ou télécharge des morceaux depuis Nouveautés et Radio.",
-  `<div style="display:flex;gap:8px"><button class="pill" data-act="import">${ico("import")} Importer des fichiers</button><button class="pill ghost" data-go="browse">Parcourir le catalogue</button></div>`);
+  `<div style="display:flex;gap:8px"><button class="pill" data-act="import">${ico("import")} Importer des fichiers</button></div>`);
 function pageRecent() {
   const al = albums().sort((a, b) => b.added - a.added);
   return `<h1 class="h1">Ajouts récents</h1>${al.length ? `<div class="grid">${al.map(albumCard).join("")}</div>` : libEmpty()}`;
@@ -1059,14 +1041,14 @@ async function pageSearch(q, token) {
   if (!q) return emptyState("search", "Rechercher", "Tape un titre, un artiste ou un album.");
   const n = q.toLowerCase();
   const local = libTracks().filter((t) => [t.title, t.artist, t.album, t.albumArtist].some((v) => v && v.toLowerCase().includes(n)));
-  const tab = searchTab || (local.length ? "lib" : "off");
-  const seg = `<div class="seg"><button class="${tab === "off" ? "on" : ""}" data-stab="off">Tout (extraits)</button><button class="${tab === "cat" ? "on" : ""}" data-stab="cat">Gratuit en entier</button><button class="${tab === "lib" ? "on" : ""}" data-stab="lib">Bibliothèque${local.length ? ` (${local.length})` : ""}</button></div>`;
+  const tab = "lib";
+  const seg = "", _seg = `<div class="seg"><button class="${tab === "off" ? "on" : ""}" data-stab="off">Tout (extraits)</button><button class="${tab === "cat" ? "on" : ""}" data-stab="cat">Gratuit en entier</button><button class="${tab === "lib" ? "on" : ""}" data-stab="lib">Bibliothèque${local.length ? ` (${local.length})` : ""}</button></div>`;
   if (tab === "off") return officialSearch(q, seg, token);
   if (tab === "lib") {
     const al = albums().filter((a) => a.name.toLowerCase().includes(n) || a.artist.toLowerCase().includes(n));
     return `${mobileFind()}<h1 class="h1">Résultats pour « ${esc(q)} »</h1>${seg}
       ${al.length ? sectionHead("Albums") + `<div class="shelf shelf-6">${al.slice(0, 12).map(albumCard).join("")}</div>` : ""}
-      ${local.length ? sectionHead("Morceaux") + songTable(local) : emptyState("search", "Aucun résultat dans ta bibliothèque", "Regarde dans le catalogue.")}`;
+      ${local.length ? sectionHead("Morceaux") + songTable(local) : emptyState("search", "Aucun résultat", "Rien de tel dans ta bibliothèque.")}`;
   }
   content.innerHTML = `<div class="page">${mobileFind()}<h1 class="h1">Résultats pour « ${esc(q)} »</h1>${seg}<div class="sub">Recherche…</div></div>`;
   const items = await catalogSearch(q);
@@ -1279,14 +1261,15 @@ async function deleteTracks(ts) {
 }
 // Nettoyage demandé (v27) : ne garder que « Grand Palace » de SDM, une seule fois par appareil, après confirmation
 async function keepOnlyGrandPalace() {
-  if (S.get("cleanup27", false)) return;
+  if (S.get("cleanup28", false)) return;
+  S.set("recentRemote", []);
   const all = [...lib.values()];
-  const keep = all.filter((t) => /grand\s*palace/i.test(t.title || ""));
+  const keep = all.filter((t) => t.source === "local" && [t.title, t.fileName].some((v) => /grand[\s._-]*palace/i.test(v || "")));
   if (!keep.length) return; // pas de Grand Palace ici : on ne touche à rien
   const drop = all.filter((t) => !keep.includes(t));
-  if (!drop.length) { S.set("cleanup27", true); return; }
+  if (!drop.length) { S.set("cleanup28", true); return; }
   const ok = await ask({ title: `Supprimer ${drop.length} morceau${drop.length > 1 ? "x" : ""} ?`, text: `Seul « ${keep[0].title} » de ${keep[0].artist || "SDM"} restera dans ta bibliothèque. Les fichiers d'origine ne sont pas touchés.`, ok: "Supprimer", danger: true });
-  S.set("cleanup27", true);
+  S.set("cleanup28", true);
   if (!ok) return;
   const ids = new Set(drop.map((t) => t.id));
   for (const t of drop) { t.gone = true; lib.delete(t.id); await DB.del("tracks", t.id); }
@@ -1570,7 +1553,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
@@ -1621,6 +1604,5 @@ window.addEventListener("DOMContentLoaded", async function init() {
   render();
   setTimeout(keepOnlyGrandPalace, 900);
   setTimeout(autoCovers, 3000);
-  setTimeout(warmTabs, 1200);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) setupUpdates();
 });

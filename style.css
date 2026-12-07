@@ -1526,3 +1526,6 @@ img { -webkit-user-drag: none; }
   #npLove.on, #npHeadLove.on { color: #fff !important; }
 }
 .menu .menu-quick button.mq.on .mq-ico svg { color: var(--text) !important; }
+
+/* v28 : appli perso, pas de lecture automatique du catalogue */
+#nqAuto{display:none!important}
