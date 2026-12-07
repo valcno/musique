@@ -153,10 +153,19 @@ async function fixCover(t, manual) {
   let found = false;
   if (best) {
     try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); found = true; } } catch (_) {}
-    if (!t.album) t.album = best.album;
-    if (!t.year) t.year = best.year;
-    if (!t.genre) t.genre = best.genre;
-    if (!t.track) t.track = best.track;
+    // infos de l'album : on remplace celles trouvées automatiquement (elles peuvent être fausses),
+    // jamais celles écrites dans le fichier lui-même
+    const fromTags = t.tagMeta || {};
+    for (const k of ["album", "year", "genre", "track"]) {
+      if (fromTags[k]) continue;
+      if (best[k] != null && best[k] !== "") t[k] = best[k];
+      else if (manual || t.metaAuto) delete t[k];
+    }
+    t.metaAuto = true;
+  } else if (manual || t.metaAuto) {
+    // rien de sûr trouvé : on enlève les infos devinées autrefois (ex. un album d'un autre artiste)
+    const fromTags = t.tagMeta || {};
+    for (const k of ["album", "year", "genre", "track"]) if (!fromTags[k] && t.metaAuto !== false) delete t[k];
   }
   if (!found && isVideoFile(t) && t.blob) {
     const b = await videoFrameCover(t.blob);
@@ -193,14 +202,25 @@ let coversRunning = false;
 async function autoCovers() {
   if (coversRunning) return;
   coversRunning = true;
-  let n = 0;
+  let n = 0, fixedMeta = 0;
   try {
     for (const t of [...lib.values()]) {
+      if (t.source === "local" && t.blob && !t.tagMeta) {
+        try {
+          const ext = (t.fileName || "x.mp3").split(".").pop();
+          const tg = await readTags(new File([t.blob], "x." + ext));
+          t.tagMeta = { album: !!tg.album, year: !!tg.year, genre: !!tg.genre, track: !!tg.track };
+          // infos qui ne viennent pas du fichier = devinées : on les revérifie (avec les nouvelles règles)
+          if (["album", "year", "genre", "track"].some((k) => t[k] && !t.tagMeta[k])) { t.metaAuto = true; await fixCover(t); fixedMeta++; await new Promise((res) => setTimeout(res, 3200)); continue; }
+          await saveTrack(t);
+        } catch (_) {}
+      }
       if (t.cover || t.coverUrl || t.coverTried || t.source !== "local") continue;
       if (await fixCover(t)) n++;
       await new Promise((r) => setTimeout(r, 3200));
     }
   } finally { coversRunning = false; }
+  if (fixedMeta && !n) { renderSidebar(); if (/^(home|recent|albums|artists|songs|album|artist|pl|loved)/.test(route)) render(); }
   if (n) { toast(`${n} pochette${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}`, "check"); renderSidebar(); if (/^(home|recent|albums|artists|songs|album|artist|pl|loved)/.test(route)) render(); }
 }
 

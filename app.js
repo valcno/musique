@@ -282,6 +282,7 @@ async function importFiles(files) {
       ...nameParts(f.name, tags), albumArtist: tags.albumArtist,
       album: tags.album, year: tags.year, track: tags.track, disc: tags.disc, genre: tags.genre,
       duration, blob, cover: tags.picture || null, added: Date.now() + i, size: f.size,
+      tagMeta: { album: !!tags.album, year: !!tags.year, genre: !!tags.genre, track: !!tags.track },
     });
     known.add(fileKey); added++;
   }
@@ -1552,7 +1553,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
