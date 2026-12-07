@@ -44,7 +44,16 @@ const DB = {
     });
   },
   all(store) { return this.tx(store, "readonly", (s) => s.getAll()); },
-  put(store, v) { return this.tx(store, "readwrite", (s) => s.put(v)); },
+  async put(store, v) {
+    const r = await this.tx(store, "readwrite", (s) => s.put(v));
+    // Safari (iPhone) : après un nouvel enregistrement, l'ancien fichier en mémoire peut devenir illisible.
+    // On reprend tout de suite le fichier tout juste enregistré.
+    if (store === "tracks" && v && (v.blob || v.cover)) {
+      try { const f = await this.get("tracks", v.id); if (f) { if (f.blob) v.blob = f.blob; if (f.cover) v.cover = f.cover; } } catch (_) {}
+    }
+    return r;
+  },
+  get(store, k) { return this.tx(store, "readonly", (s) => s.get(k)); },
   del(store, k) { return this.tx(store, "readwrite", (s) => s.delete(k)); },
 };
 
@@ -1378,8 +1387,17 @@ audio.addEventListener("durationchange", tick);
 audio.addEventListener("progress", tick);
 audio.addEventListener("ended", () => next(true));
 let errCount = 0;
-audio.addEventListener("error", () => {
+let blobRetried = null;
+audio.addEventListener("error", async () => {
   if (!P.cur || audio.src !== curSrc) return;
+  const l = lib.get(P.cur.id);
+  if (l?.blob && blobRetried !== l.id) {
+    blobRetried = l.id;
+    try {
+      const f = await DB.get("tracks", l.id);
+      if (f?.blob) { l.blob = f.blob; if (f.cover) l.cover = f.cover; if (reloadCurrent(savedPos() || 0)) { if (wantPlay) audio.play().catch(() => setPlayIcons()); return; } }
+    } catch (_) {}
+  }
   // 1re erreur sur ce morceau : souvent un lien expiré après une longue pause, on recharge au même endroit
   if (retried !== P.cur.id && navigator.onLine !== false) {
     retried = P.cur.id;
@@ -1477,7 +1495,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;

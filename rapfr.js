@@ -110,6 +110,19 @@ function videoFrameCover(blob) {
     v.src = u;
   });
 }
+// 2e source de pochettes : Deezer (son API n'autorise que le JSONP depuis une page web)
+let dzN = 0;
+function deezerSearch(q) {
+  return new Promise((res, rej) => {
+    const cb = "__dz" + Date.now() + (dzN++), s = document.createElement("script");
+    const end = (v, err) => { delete window[cb]; s.remove(); err ? rej(err) : res(v); };
+    window[cb] = (d) => end(d?.data || []);
+    s.onerror = () => end(null, new Error("deezer"));
+    setTimeout(() => window[cb] && end(null, new Error("deezer timeout")), 8000);
+    s.src = `https://api.deezer.com/search?${new URLSearchParams({ q, limit: 10, output: "jsonp", callback: cb })}`;
+    document.head.append(s);
+  });
+}
 async function fixCover(t, manual) {
   t.coverTried = true;
   let title = cleanTitle(t.title || "");
@@ -127,6 +140,16 @@ async function fixCover(t, manual) {
     // jamais la pochette d'un autre artiste : titre ET artiste doivent correspondre
     best = hits.find((h) => sameTitle(h) && sameArtist(h)) || null;
   } catch (e) { if (manual && !isVideoFile(t)) { toast("Recherche de pochette impossible pour le moment"); return false; } }
+  // pas dans le catalogue Apple : on essaie Deezer (mêmes règles : bon titre ET bon artiste)
+  if (!best) {
+    try {
+      const dz = await deezerSearch(`${artist} ${title}`.trim());
+      const h = dz.map((x) => ({ title: x.title, artist: x.artist?.name || "", album: x.album?.title, coverBig: x.album?.cover_xl, coverUrl: x.album?.cover_big }))
+        .find((x) => (norm(x.title) === norm(title) || (norm(title).length > 3 && norm(x.title).startsWith(norm(title))))
+          && (!artist || norm(x.artist) === norm(artist) || firstArtist(x.artist) === firstArtist(artist)));
+      if (h && (h.coverBig || h.coverUrl)) best = h;
+    } catch (_) {}
+  }
   let found = false;
   if (best) {
     try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); found = true; } } catch (_) {}
