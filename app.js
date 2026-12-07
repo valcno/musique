@@ -21,13 +21,17 @@ const STATION_COLORS = [["#fa2d48", "#a01a5c"], ["#5e5ce6", "#1e2a78"], ["#ff9f0
 /* ======================== Base de données locale ======================== */
 const DB = {
   db: null,
+  // v2 : les fichiers (son, pochette) sont rangés à part, écrits une seule fois.
+  // Avant, chaque écoute réenregistrait tout le morceau, fichier compris : Safari (iPhone) finissait par le rendre illisible.
+  saved: new WeakMap(), // Blob -> déjà écrit
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open("musique", 1);
+      const r = indexedDB.open("musique", 2);
       r.onupgradeneeded = () => {
         const d = r.result;
-        d.createObjectStore("tracks", { keyPath: "id" });
-        d.createObjectStore("playlists", { keyPath: "id" });
+        if (!d.objectStoreNames.contains("tracks")) d.createObjectStore("tracks", { keyPath: "id" });
+        if (!d.objectStoreNames.contains("playlists")) d.createObjectStore("playlists", { keyPath: "id" });
+        if (!d.objectStoreNames.contains("files")) d.createObjectStore("files");
       };
       r.onsuccess = () => { this.db = r.result; res(); };
       r.onerror = () => rej(r.error);
@@ -36,7 +40,7 @@ const DB = {
   tx(store, mode, fn) {
     return new Promise((res, rej) => {
       const t = this.db.transaction(store, mode);
-      const s = t.objectStore(store);
+      const s = Array.isArray(store) ? store.map((n) => t.objectStore(n)) : t.objectStore(store);
       const out = fn(s);
       t.oncomplete = () => res(out && "result" in out ? out.result : out);
       t.onerror = () => rej(t.error);
@@ -45,17 +49,57 @@ const DB = {
   },
   all(store) { return this.tx(store, "readonly", (s) => s.getAll()); },
   async put(store, v) {
-    const r = await this.tx(store, "readwrite", (s) => s.put(v));
-    // Safari (iPhone) : après un nouvel enregistrement, l'ancien fichier en mémoire peut devenir illisible.
-    // On reprend tout de suite le fichier tout juste enregistré.
-    if (store === "tracks" && v && (v.blob || v.cover)) {
-      try { const f = await this.get("tracks", v.id); if (f) { if (f.blob) v.blob = f.blob; if (f.cover) v.cover = f.cover; } } catch (_) {}
-    }
-    return r;
+    if (store !== "tracks" || !v) return this.tx(store, "readwrite", (s) => s.put(v));
+    const meta = { ...v }; delete meta.blob; delete meta.cover;
+    const newBlob = v.blob && !this.saved.has(v.blob) ? v.blob : null;
+    const newCover = v.cover && !this.saved.has(v.cover) ? v.cover : null;
+    await this.tx(["tracks", "files"], "readwrite", ([ts, fs]) => {
+      if (newBlob) fs.put(newBlob, v.id);
+      if (newCover) fs.put(newCover, v.id + "#c");
+      if (!v.cover && v.coverRemoved) fs.delete(v.id + "#c");
+      ts.put(meta);
+    });
+    if (newBlob) this.saved.set(newBlob, 1);
+    if (newCover) this.saved.set(newCover, 1);
   },
   get(store, k) { return this.tx(store, "readonly", (s) => s.get(k)); },
-  del(store, k) { return this.tx(store, "readwrite", (s) => s.delete(k)); },
+  file(k) { return this.tx("files", "readonly", (s) => s.get(k)); },
+  del(store, k) {
+    if (store !== "tracks") return this.tx(store, "readwrite", (s) => s.delete(k));
+    return this.tx(["tracks", "files"], "readwrite", ([ts, fs]) => { ts.delete(k); fs.delete(k); fs.delete(k + "#c"); });
+  },
+  // chargement : les morceaux, puis on leur rattache leurs fichiers
+  async loadTracks() {
+    const ts = await this.all("tracks");
+    const files = await this.tx("files", "readonly", (s) => { const out = new Map(); s.openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { out.set(c.key, c.value); c.continue(); } }; return { result: out }; });
+    const old = [];
+    for (const t of ts) {
+      if (t.blob || t.cover) { old.push(t); continue; } // ancien format : fichier dans la fiche
+      const b = files.get(t.id), c = files.get(t.id + "#c");
+      if (b) { t.blob = audioBlob(b); this.saved.set(t.blob, 1); this.saved.set(b, 1); }
+      if (c) { t.cover = c; this.saved.set(c, 1); }
+    }
+    // passage à l'ancien format → nouveau : on range le fichier à part une fois, puis on le relit depuis sa nouvelle place
+    for (const t of old) {
+      try {
+        await this.tx(["tracks", "files"], "readwrite", ([tsS, fs]) => {
+          if (t.blob) fs.put(t.blob, t.id);
+          if (t.cover) fs.put(t.cover, t.id + "#c");
+        });
+        const b = t.blob && await this.file(t.id), c = t.cover && await this.file(t.id + "#c");
+        if (b) { t.blob = audioBlob(b); this.saved.set(t.blob, 1); this.saved.set(b, 1); }
+        if (c) { t.cover = c; this.saved.set(c, 1); }
+        const meta = { ...t }; delete meta.blob; delete meta.cover;
+        await this.tx("tracks", "readwrite", (s) => s.put(meta));
+      } catch (e) { console.error("migration", t.id, e); }
+    }
+    return ts;
+  },
 };
+// un fichier vidéo (.mp4) est lu comme du son : on le présente comme tel au lecteur
+function audioBlob(b) { return b && /^video\//.test(b.type) ? new Blob([b], { type: "audio/mp4" }) : b; }
+// le fichier est-il encore lisible sur cet appareil ?
+async function blobReadable(b) { try { await b.slice(0, 16).arrayBuffer(); return true; } catch (_) { return false; } }
 
 /* ======================== État ======================== */
 const lib = new Map();        // id -> morceau de la bibliothèque
@@ -85,7 +129,7 @@ function coverOf(t, big) {
 }
 function artHtml(t, big) {
   const u = coverOf(t, big);
-  const m = !t.cover && t.coverMirrors?.length ? ` data-m="${esc(t.coverMirrors.join("|"))}"` : "";
+  const m = t && !t.cover && t.coverMirrors?.length ? ` data-m="${esc(t.coverMirrors.join("|"))}"` : "";
   return u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" draggable="false"${m} onerror="artFail(this)">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`;
 }
 // Les serveurs d'Audius tombent parfois : on essaie les miroirs, puis on met une pochette vide.
@@ -221,10 +265,18 @@ async function importFiles(files) {
     const fileKey = f.name + "|" + f.size;
     $("#impTxt", sheet).textContent = `${i + 1} / ${files.length} — ${f.name}`;
     $("#impBar", sheet).style.width = ((i + 1) / files.length) * 100 + "%";
-    if (known.has(fileKey)) { skipped++; continue; }
+    if (known.has(fileKey)) {
+      // déjà là : si son fichier est abîmé, on le remplace par celui-ci (même fiche, même pochette)
+      const ex = libTracks().find((t) => t.fileKey === fileKey);
+      if (ex && (!ex.blob || ex.broken || !(await blobReadable(ex.blob)))) {
+        ex.blob = audioBlob(new Blob([f], { type: f.type || "audio/mpeg" })); ex.broken = false;
+        await saveTrack(ex); added++; continue;
+      }
+      skipped++; continue;
+    }
     const tags = await readTags(f);
     const duration = await probeDuration(f);
-    const blob = new Blob([f], { type: f.type || "audio/mpeg" });
+    const blob = audioBlob(new Blob([f], { type: f.type || "audio/mpeg" }));
     await saveTrack({
       id: "l:" + uid(), source: "local", fileKey, fileName: f.name,
       ...nameParts(f.name, tags), albumArtist: tags.albumArtist,
@@ -1394,9 +1446,14 @@ audio.addEventListener("error", async () => {
   if (l?.blob && blobRetried !== l.id) {
     blobRetried = l.id;
     try {
-      const f = await DB.get("tracks", l.id);
-      if (f?.blob) { l.blob = f.blob; if (f.cover) l.cover = f.cover; if (reloadCurrent(savedPos() || 0)) { if (wantPlay) audio.play().catch(() => setPlayIcons()); return; } }
+      const b = await DB.file(l.id);
+      if (b && await blobReadable(b)) { l.blob = audioBlob(b); DB.saved.set(l.blob, 1); if (reloadCurrent(savedPos() || 0)) { if (wantPlay) audio.play().catch(() => setPlayIcons()); return; } }
     } catch (_) {}
+  }
+  if (l?.blob && !(await blobReadable(l.blob))) {
+    l.broken = true; wantPlay = false; setPlayIcons();
+    toast(`Le fichier de « ${l.title} » est abîmé sur cet appareil : réimporte-le (Bibliothèque → Importer), il sera remplacé.`);
+    return;
   }
   // 1re erreur sur ce morceau : souvent un lien expiré après une longue pause, on recharge au même endroit
   if (retried !== P.cur.id && navigator.onLine !== false) {
@@ -1495,7 +1552,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
@@ -1531,7 +1588,7 @@ window.addEventListener("DOMContentLoaded", async function init() {
   updateModes();
   try {
     await DB.open();
-    const [ts, ps] = await Promise.all([DB.all("tracks"), DB.all("playlists")]);
+    const [ts, ps] = await Promise.all([DB.loadTracks(), DB.all("playlists")]);
     for (const t of ts) lib.set(t.id, t);
     for (const p of ps) playlists.set(p.id, p);
     if (navigator.storage?.persist) navigator.storage.persist();
