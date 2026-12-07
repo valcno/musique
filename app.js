@@ -122,15 +122,41 @@ function blobUrl(blob) {
   if (!u) { u = URL.createObjectURL(blob); urlCache.set(blob, u); }
   return u;
 }
+/* Vignettes : une pochette de 1000 à 3000 px décodée pour une case de 48 px fait ramer le défilement sur iPhone.
+   On en fait une copie de 480 px en mémoire (une fois par pochette) pour les listes et les cartes. */
+const thumbCache = new WeakMap(), thumbBusy = new WeakSet();
+async function makeThumb(blob) {
+  if (thumbCache.has(blob) || thumbBusy.has(blob)) return;
+  thumbBusy.add(blob);
+  try {
+    const bmp = await createImageBitmap(blob);
+    const S_ = 480, k = Math.min(1, S_ / Math.max(bmp.width, bmp.height));
+    if (k >= 1) { thumbCache.set(blob, blobUrl(blob)); bmp.close?.(); return; }
+    const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(bmp, 0, 0, w, h); bmp.close?.();
+    const small = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.86));
+    if (!small) return;
+    const full = blobUrl(blob), u = URL.createObjectURL(small);
+    thumbCache.set(blob, u);
+    for (const img of document.querySelectorAll("img[data-th]")) if (img.getAttribute("src") === full) img.src = u;
+  } catch (_) { thumbCache.set(blob, blobUrl(blob)); }
+}
+function warmThumbs() {
+  const todo = [...lib.values()].filter((t) => t.cover && !thumbCache.has(t.cover));
+  const idle = window.requestIdleCallback || ((f) => setTimeout(f, 30));
+  const step = () => { const t = todo.shift(); if (!t) return; makeThumb(t.cover).finally(() => idle(step)); };
+  idle(step);
+}
 function coverOf(t, big) {
   if (!t) return null;
-  if (t.cover) return blobUrl(t.cover);
+  if (t.cover) { if (!big) { const th = thumbCache.get(t.cover); if (th) return th; makeThumb(t.cover); } return blobUrl(t.cover); }
   return (big && t.coverBig) || t.coverUrl || null;
 }
 function artHtml(t, big) {
   const u = coverOf(t, big);
   const m = t && !t.cover && t.coverMirrors?.length ? ` data-m="${esc(t.coverMirrors.join("|"))}"` : "";
-  return u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" draggable="false"${m} onerror="artFail(this)">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`;
+  return u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async" draggable="false"${m}${big ? "" : " data-th"} onerror="artFail(this)">` : `<div class="art-ph"><svg><use href="#i-note"/></svg></div>`;
 }
 // Les serveurs d'Audius tombent parfois : on essaie les miroirs, puis on met une pochette vide.
 function artFail(img) {
@@ -603,7 +629,13 @@ function tick() {
   showTime(c, d);
 }
 let progRaf = 0;
-function progLoop() { progRaf = 0; if (audio.paused || document.hidden) return; tick(); progRaf = requestAnimationFrame(progLoop); }
+let progLast = 0;
+function progLoop(now) {
+  progRaf = 0; if (audio.paused || document.hidden) return;
+  // lecteur plein écran ouvert : 60 images/s ; sinon la barre bouge d'un pixel par seconde, 4 mises à jour suffisent (moins de travail pendant le défilement)
+  if (document.getElementById("np").classList.contains("open") || now - progLast > 250) { progLast = now; tick(); }
+  progRaf = requestAnimationFrame(progLoop);
+}
 const progStart = () => { if (!progRaf && !audio.paused && !document.hidden) progRaf = requestAnimationFrame(progLoop); };
 audio.addEventListener("playing", progStart);
 document.addEventListener("visibilitychange", progStart);
@@ -923,7 +955,7 @@ content.addEventListener("input", (e) => {
 content.addEventListener("keydown", (e) => { if (e.target.id === "findInput" && e.key === "Enter") { clearTimeout(sTimer); searchTab = null; go("search:" + e.target.value); } });
 
 /* -------- Bibliothèque -------- */
-const libEmpty = () => emptyState("note", "Ta bibliothèque est vide", "Importe tes fichiers audio (glisser-déposer marche aussi) ou télécharge des morceaux depuis Nouveautés et Radio.",
+const libEmpty = () => emptyState("note", "Ta bibliothèque est vide", "Importe tes fichiers audio (glisser-déposer marche aussi).",
   `<div style="display:flex;gap:8px"><button class="pill" data-act="import">${ico("import")} Importer des fichiers</button></div>`);
 function pageRecent() {
   const al = albums().sort((a, b) => b.added - a.added);
@@ -950,7 +982,7 @@ function sortTracks(items, how) {
 function libTools(kind, n) {
   if (!n) return "";
   const label = LIB_SORTS[kind].find(([k]) => k === libSort(kind))[1];
-  return `<div class="lib-tools"><label class="search lib-find">${ico("search")}<input type="search" data-libfind placeholder="Rechercher dans ${{ songs: "les morceaux", loved: "les favoris", albums: "les albums", artists: "les artistes" }[kind]}" autocomplete="off"></label>
+  return `<div class="lib-tools"><label class="search lib-find">${ico("search")}<input type="search" data-libfind placeholder="Rechercher" autocomplete="off"></label>
     <button class="sort-btn" data-libsort="${kind}"><span>Trier : <b>${esc(label)}</b></span>${ico("chev", "chev-d")}</button></div>`;
 }
 function pageAlbums() {
@@ -1000,7 +1032,7 @@ function pageArtist(key) {
   if (!a) return emptyState("mic", "Artiste introuvable", "");
   const al = albums().filter((x) => x.artist.toLowerCase() === key);
   return `<div class="album-head"><div class="album-cover round-c" style="width:200px;height:200px">${artHtml(a.cover, true)}</div>
-    <div class="album-info"><h1 class="t" style="font-size:40px">${esc(a.name)}</h1><div class="actions"><button class="pill" data-act="playall">${ico("play")} Lire</button><button class="pill ghost" data-act="shuffleall">${ico("shuffle")} Aléatoire</button><button class="pill ghost" data-searchcat="${esc(a.name)}">${ico("search")} Dans le catalogue</button></div></div></div>
+    <div class="album-info"><h1 class="t" style="font-size:40px">${esc(a.name)}</h1><div class="actions"><button class="pill" data-act="playall">${ico("play")} Lire</button><button class="pill ghost" data-act="shuffleall">${ico("shuffle")} Aléatoire</button></div></div></div>
     ${al.length ? sectionHead("Albums") + `<div class="grid">${al.map(albumCard).join("")}</div>` : ""}
     ${sectionHead("Morceaux")}${songTable(a.tracks.sort((x, y) => collator.compare(x.title, y.title)))}`;
 }
@@ -1141,7 +1173,7 @@ function trackMenu(t, x, y, ctx = {}) {
     e.push({ text: "Plus de cet artiste", icon: "mic", fn: () => searchFor(t.artist, "cat") });
   }
   if (ctx.pl) { e.push("-"); e.push({ text: "Retirer de la playlist", icon: "close", fn: () => removeFromPlaylist(ctx.pl, t.id) }); }
-  if (l) { if (l.blob) { e.push({ text: "Chercher la pochette et les infos", icon: "album", fn: () => fixCover(l, true) }); e.push({ text: "Changer la pochette…", icon: "album", fn: () => pickCover(l) }); } e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "trash", danger: true, fn: () => deleteTracks([l]) }); }
+  if (l) { if (l.blob) { e.push({ text: "Chercher la pochette et les infos", icon: "search", fn: () => fixCover(l, true) }); e.push({ text: "Changer la pochette…", icon: "album", fn: () => pickCover(l) }); } e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "trash", danger: true, fn: () => deleteTracks([l]) }); }
   openMenu(x, y, e, t);
 }
 /* Ajouter un morceau du catalogue à la bibliothèque sans le télécharger (il est lu en ligne) */
@@ -1553,7 +1585,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
@@ -1603,6 +1635,7 @@ window.addEventListener("DOMContentLoaded", async function init() {
   if (route.startsWith("search:")) $("#search").value = route.slice(7);
   render();
   setTimeout(keepOnlyGrandPalace, 900);
+  setTimeout(warmThumbs, 400);
   setTimeout(autoCovers, 3000);
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) setupUpdates();
 });

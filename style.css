@@ -492,7 +492,7 @@ input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; bord
   .h2-row { margin: 26px 0 10px; }
 
   /* barre d'onglets */
-  .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: calc(var(--tab-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--player); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); border-top: 1px solid var(--line); }
+  .tabbar { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; height: calc(var(--tab-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--player); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); border-top: 1px solid var(--line); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 10px; font-weight: 550; color: var(--text-3); }
   .tabbar a svg { width: 24px; height: 24px; }
   .tabbar a.active { color: var(--accent-text); }
@@ -866,7 +866,7 @@ body.no-volume .np-vol { display: none; }
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
     mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: .7;
   }
-  .big-search, .seg, .toast { position: relative; }
+  .big-search, .seg { position: relative; }
 
   /* barre d'onglets plus basse, avec la lentille qui glisse */
   .tabbar { bottom: var(--tb-bottom); height: 60px; border-radius: 30px; }
@@ -1529,3 +1529,13 @@ img { -webkit-user-drag: none; }
 
 /* v28 : appli perso, pas de lecture automatique du catalogue */
 #nqAuto{display:none!important}
+
+/* v29 : finitions */
+@media (max-width: 760px) {
+  .stat-row { margin: 8px 0 18px; font-size: 14px; }
+  .lcd-art { border-radius: 10px; }
+}
+/* la notification reste fixe au-dessus du mini-lecteur, et son flou ne coûte rien quand elle est cachée */
+.toast { visibility: hidden; transition: opacity .2s, transform .25s cubic-bezier(.2,.8,.2,1), visibility 0s linear .25s; }
+.toast.show { visibility: visible; transition: opacity .2s, transform .25s cubic-bezier(.2,.8,.2,1), visibility 0s; }
+@media (max-width: 760px) { .toast { width: max-content; max-width: calc(100vw - 40px); } }
