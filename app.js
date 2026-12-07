@@ -194,6 +194,13 @@ function probeDuration(blob) {
     a.src = u;
   });
 }
+// sans étiquettes, on lit « Artiste - Titre (Clip officiel).mp4 » dans le nom du fichier
+function nameParts(name, tags) {
+  if (tags.title && tags.artist) return { title: tags.title, artist: tags.artist };
+  const base = typeof cleanTitle === "function" ? cleanTitle(name) : name.replace(/\.[a-z0-9]{2,4}$/i, "");
+  const m = base.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  return { title: tags.title || (m ? m[2] : base), artist: tags.artist || (m ? m[1] : "Artiste inconnu") };
+}
 async function importFiles(files) {
   files = [...files].filter((f) => AUDIO_EXT.test(f.name) || f.type.startsWith("audio/"));
   if (!files.length) { toast("Aucun fichier audio trouvé"); return; }
@@ -211,7 +218,7 @@ async function importFiles(files) {
     const blob = new Blob([f], { type: f.type || "audio/mpeg" });
     await saveTrack({
       id: "l:" + uid(), source: "local", fileKey, fileName: f.name,
-      title: tags.title || f.name, artist: tags.artist || "Artiste inconnu", albumArtist: tags.albumArtist,
+      ...nameParts(f.name, tags), albumArtist: tags.albumArtist,
       album: tags.album, year: tags.year, track: tags.track, disc: tags.disc, genre: tags.genre,
       duration, blob, cover: tags.picture || null, added: Date.now() + i, size: f.size,
     });
@@ -1090,7 +1097,7 @@ function trackMenu(t, x, y, ctx = {}) {
     e.push({ text: "Plus de cet artiste", icon: "mic", fn: () => searchFor(t.artist, "cat") });
   }
   if (ctx.pl) { e.push("-"); e.push({ text: "Retirer de la playlist", icon: "close", fn: () => removeFromPlaylist(ctx.pl, t.id) }); }
-  if (l) { if (l.blob) e.push({ text: "Chercher la pochette et les infos", icon: "album", fn: () => fixCover(l, true) }); e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "trash", danger: true, fn: () => deleteTracks([l]) }); }
+  if (l) { if (l.blob) { e.push({ text: "Chercher la pochette et les infos", icon: "album", fn: () => fixCover(l, true) }); e.push({ text: "Changer la pochette…", icon: "album", fn: () => pickCover(l) }); } e.push("-"); e.push({ text: "Supprimer de la bibliothèque", icon: "trash", danger: true, fn: () => deleteTracks([l]) }); }
   openMenu(x, y, e, t);
 }
 /* Ajouter un morceau du catalogue à la bibliothèque sans le télécharger (il est lu en ligne) */
@@ -1470,7 +1477,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;

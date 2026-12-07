@@ -75,29 +75,96 @@ function findLocalMatch(t) {
 }
 
 /* -------- Pochettes automatiques pour les fichiers importés -------- */
+// mots de YouTube à ignorer dans les titres : « (Clip officiel) », « [Visualizer] »…
+const VIDEO_WORDS = /\s*[\(\[][^\)\]]*(clip|visuali[sz]er|audio|lyrics?|paroles|official|officiel|video|vid[ée]o|hd|4k)[^\)\]]*[\)\]]/gi;
+const cleanTitle = (s) => String(s || "").replace(/\.[a-z0-9]{2,4}$/i, "").replace(VIDEO_WORDS, "").replace(/\s+/g, " ").trim();
+const isVideoFile = (t) => /\.(mp4|m4v|mov|webm)$/i.test(t.fileName || "") || /^video\//.test(t.blob?.type || "");
+// image tirée de la vidéo (pour un « visualizer », c'est la pochette), recadrée en carré
+function videoFrameCover(blob) {
+  return new Promise((res) => {
+    const v = document.createElement("video"), u = URL.createObjectURL(blob);
+    let done = false;
+    const end = (b) => { if (done) return; done = true; URL.revokeObjectURL(u); v.removeAttribute("src"); v.load(); res(b); };
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.onerror = () => end(null);
+    setTimeout(() => end(null), 15000);
+    const tries = [];
+    v.onloadedmetadata = () => {
+      const d = isFinite(v.duration) ? v.duration : 2;
+      tries.push(Math.min(1.5, d / 2), d * 0.3, 0.1);
+      v.currentTime = tries.shift();
+    };
+    v.onseeked = () => {
+      const w = v.videoWidth, h = v.videoHeight;
+      if (!w || !h) return end(null);
+      const s = Math.min(w, h), c = document.createElement("canvas");
+      c.width = c.height = Math.min(800, s);
+      const g = c.getContext("2d");
+      g.drawImage(v, (w - s) / 2, (h - s) / 2, s, s, 0, 0, c.width, c.height);
+      // image presque noire (début de vidéo) : on essaie un autre moment
+      const px = g.getImageData(0, 0, c.width, c.height).data;
+      let sum = 0; for (let i = 0; i < px.length; i += 400) sum += px[i] + px[i + 1] + px[i + 2];
+      if (sum / (px.length / 400) < 30 && tries.length) { v.currentTime = tries.shift(); return; }
+      c.toBlob((b) => end(b), "image/jpeg", 0.9);
+    };
+    v.src = u;
+  });
+}
 async function fixCover(t, manual) {
   t.coverTried = true;
-  let title = t.title || "";
-  const pre = (t.artist || "") + " - ";
-  if (title.toLowerCase().startsWith(pre.toLowerCase())) title = title.slice(pre.length);
-  const term = `${t.artist && t.artist !== "Artiste inconnu" ? t.artist : ""} ${title.replace(/\(.*?\)|\[.*?\]/g, "")}`.trim();
+  let title = cleanTitle(t.title || "");
+  let artist = t.artist && t.artist !== "Artiste inconnu" ? t.artist : "";
+  // « Artiste - Titre » dans le nom : on sépare
+  const m = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m && (!artist || norm(m[1]) === norm(artist))) { artist = artist || m[1].trim(); title = m[2].trim(); }
+  const term = `${artist} ${title}`.trim();
+  let best = null;
   try {
-    const d = await itunes("/search", { term, entity: "song", limit: 5 }, 24 * 30);
+    const d = await itunes("/search", { term, entity: "song", limit: 10 }, 24 * 30);
     const hits = songsOf(d);
-    const best = hits.find((h) => norm(h.title) === norm(title)) || hits[0];
-    if (best) {
-      const r = await fetch(best.coverBig || best.coverUrl);
-      if (r.ok) t.cover = await r.blob();
-      if (!t.album) t.album = best.album;
-      if (!t.year) t.year = best.year;
-      if (!t.genre) t.genre = best.genre;
-      if (!t.track) t.track = best.track;
-      if (!t.artist || t.artist === "Artiste inconnu") t.artist = best.artist;
-    }
-    await DB.put("tracks", t);
-    if (manual) { toast(best ? "Pochette et infos mises à jour" : "Rien trouvé pour ce morceau", best ? "check" : undefined); render(); renderSidebar(); }
-    return !!best;
-  } catch (e) { if (manual) toast("Recherche de pochette impossible pour le moment"); return false; }
+    const sameTitle = (h) => { const a = norm(h.title), b = norm(title); return a === b || (b.length > 3 && (a.startsWith(b) || b.startsWith(a))); };
+    const sameArtist = (h) => { if (!artist) return true; const a = norm(h.artist), b = norm(artist); return a === b || a.split(" ").includes(b) || firstArtist(h.artist) === firstArtist(artist); };
+    // jamais la pochette d'un autre artiste : titre ET artiste doivent correspondre
+    best = hits.find((h) => sameTitle(h) && sameArtist(h)) || null;
+  } catch (e) { if (manual && !isVideoFile(t)) { toast("Recherche de pochette impossible pour le moment"); return false; } }
+  let found = false;
+  if (best) {
+    try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); found = true; } } catch (_) {}
+    if (!t.album) t.album = best.album;
+    if (!t.year) t.year = best.year;
+    if (!t.genre) t.genre = best.genre;
+    if (!t.track) t.track = best.track;
+  }
+  if (!found && isVideoFile(t) && t.blob) {
+    const b = await videoFrameCover(t.blob);
+    if (b) { t.cover = b; found = true; }
+  }
+  // on range aussi le titre et l'artiste proprement
+  if (artist && (!t.artist || t.artist === "Artiste inconnu")) t.artist = best?.artist || artist;
+  if (t.title !== title && title) t.title = best?.title && norm(best.title) === norm(title) ? best.title : title;
+  await saveTrack(t);
+  if (manual) { toast(found ? "Pochette mise à jour" : "Aucune pochette trouvée pour ce morceau", found ? "check" : undefined); render(); renderSidebar(); }
+  return found;
+}
+/* -------- Choisir soi-même une image comme pochette -------- */
+function pickCover(t) {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const img = await createImageBitmap(f);
+      const s = Math.min(img.width, img.height), c = document.createElement("canvas");
+      c.width = c.height = Math.min(1000, s);
+      c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, c.width, c.height);
+      t.cover = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+    } catch (_) { t.cover = f; }
+    t.coverTried = true;
+    await saveTrack(t);
+    toast("Pochette changée", "check"); render(); renderSidebar();
+    document.dispatchEvent(new Event("trackchange"));
+  };
+  inp.click();
 }
 let coversRunning = false;
 async function autoCovers() {
