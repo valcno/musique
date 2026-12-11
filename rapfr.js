@@ -169,7 +169,7 @@ function pickHit(hits, p) {
   const sameTitle = (h) => { const a = norm(h.title); return a === nt || (nt.length > 3 && (a.startsWith(nt + " ") || nt.startsWith(a + " ") || a === nt.replace(/ /g, ""))); };
   const okArtist = (h) => {
     const hs = artistSet(h.artist);
-    if (p.main) return hs.includes(norm(p.main)) || norm(h.artist).includes(norm(p.main));
+    if (p.main) return hs.includes(norm(p.main));
     // l'invité est souvent dans le titre chez Apple : « Colisée (feat. SDM) »
     const inTitle = String(h.title || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     if (p.feats.length) return p.feats.some((f) => hs.includes(norm(f)) || inTitle.includes(norm(f)));
@@ -178,12 +178,6 @@ function pickHit(hits, p) {
   const ok = hits.filter((h) => sameTitle(h) && okArtist(h));
   // la version originale plutôt qu'un remix / une version live, et l'album plutôt que le single
   const score = (h) => (/remix|live|instrumental|acoustique|version/i.test(h.title + " " + (h.album || "")) ? 0 : 2) + (/ - single$/i.test(h.album || "") ? 0 : 1);
-  if (!ok.length && !p.main && !p.feats.length) {
-    // aucun artiste connu : on accepte un titre identique seulement si un seul artiste le chante
-    const exact = hits.filter((h) => norm(h.title) === nt);
-    const who = new Set(exact.map((h) => norm(splitArtists(h.artist)[0])));
-    if (exact.length && who.size === 1) ok.push(...exact);
-  }
   return ok.sort((a, b) => score(b) - score(a))[0] || null;
 }
 async function deezerArtistPic(name) {
@@ -196,7 +190,7 @@ async function deezerArtistPic(name) {
     document.head.append(sc);
   });
 }
-const ORG_VER = 30;
+const ORG_VER = 31;
 async function drawnCover(title, artist) {
   const c = document.createElement("canvas"); c.width = c.height = 600;
   const g = c.getContext("2d");
@@ -217,14 +211,15 @@ async function drawnCover(title, artist) {
 }
 async function fixCover(t, manual) {
   t.coverTried = true;
+  const wasMatched = t.matched;
   const p = parseName(t.fileName || t.title, t.fileName && / [-–—] /.test(cleanBits(t.fileName)) ? "" : t.origArtist || t.artist);
   if (!t.origArtist) t.origArtist = t.artist;
   const terms = [[p.main, p.title].join(" ").trim()];
   if (!p.main) {
-    terms.push([p.title, ...p.feats].join(" ").trim());
+    if (p.feats.length) terms.push([p.title, ...p.feats].join(" ").trim());
     // sans artiste du tout : on essaie avec les artistes les plus présents de la bibliothèque
     if (!p.feats.length) { const top = topArtists(2); for (const a of top) terms.push(`${a} ${p.title}`); }
-    terms.push(p.title);
+    if (p.feats.length) terms.push(p.title);
   }
   let best = null, net = true;
   for (const term of terms) {
@@ -241,7 +236,7 @@ async function fixCover(t, manual) {
   const fromTags = t.tagMeta || {};
   let found = false;
   if (best) {
-    if (!t.coverManual) { try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); delete t.coverAuto; found = true; } } catch (_) {} }
+    if (!t.coverManual) { try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); delete t.coverAuto; t.coverWeb = true; found = true; } } catch (_) {} }
     else found = true;
     t.title = best.title;
     t.artist = best.artist;
@@ -251,7 +246,7 @@ async function fixCover(t, manual) {
     if (miss.length) t.artist = [best.artist, ...miss].join(", ");
     // artiste de l'album : celui d'Apple s'il fait partie des interprètes (évite « S D M » ou « Various Artists »), sinon le premier nommé
     const hs = artistSet(best.artist);
-    t.albumArtist = best.albumArtist && hs.includes(norm(best.albumArtist)) ? best.albumArtist : splitArtists(best.artist)[0] || best.artist;
+    t.albumArtist = (best.albumArtist && hs.includes(norm(best.albumArtist)) ? best.albumArtist : splitArtists(best.artist)[0] || best.artist).trim();
     for (const k of ["album", "year", "genre", "track", "disc"]) {
       if (fromTags[k]) continue;
       if (best[k] != null && best[k] !== "") t[k] = best[k]; else delete t[k];
@@ -260,12 +255,15 @@ async function fixCover(t, manual) {
   } else {
     // pas trouvé en ligne : au moins un titre et un artiste propres, rangé chez l'artiste principal
     t.title = p.title;
+    // on efface ce qu'une recherche précédente (moins stricte) avait pu mettre de faux : artiste, pochette
     if (p.main) { t.artist = [p.main, ...p.feats].join(", "); t.albumArtist = p.main; }
+    else { t.artist = p.feats.length ? p.feats.join(", ") : "Artiste inconnu"; delete t.albumArtist; }
+    if ((t.coverWeb || wasMatched) && !t.coverManual) { t.cover = null; delete t.coverWeb; }
     for (const k of ["album", "year", "genre", "track", "disc"]) if (!fromTags[k]) delete t[k];
     t.matched = false;
   }
   t.metaAuto = true;
-  if (!found && t.cover && !t.coverAuto) found = true; // pochette déjà dans le fichier
+  if (!found && t.cover && !t.coverAuto && !t.coverWeb) found = true; // pochette déjà dans le fichier
   if (!found && isVideoFile(t) && t.blob) { const b = await videoFrameCover(t.blob); if (b) { t.cover = b; found = true; } }
   // dernier recours, pour qu'aucun son ne reste sans image : la photo de l'artiste
   for (const who of [...new Set([t.albumArtist, p.main, ...p.feats].filter(Boolean))]) {

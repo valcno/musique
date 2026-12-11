@@ -230,7 +230,7 @@ const streamUrl = (t) => `${API}/tracks/${encodeURIComponent(t.audiusId)}/stream
 
 /* ======================== Bibliothèque ======================== */
 const libTracks = () => [...lib.values()];
-const albumKey = (t) => ((t.albumArtist || t.artist || "Artiste inconnu") + "\u0001" + (t.album || t.title + " - Single")).toLowerCase();
+const albumKey = (t) => ((t.albumArtist || t.artist || "Artiste inconnu").trim() + "\u0001" + (t.album || t.title + " - Single")).toLowerCase();
 function albums() {
   const m = new Map();
   for (const t of lib.values()) {
@@ -248,7 +248,7 @@ function albums() {
 function artists() {
   const m = new Map();
   for (const t of lib.values()) {
-    const name = t.albumArtist || t.artist || "Artiste inconnu";
+    const name = (t.albumArtist || t.artist || "Artiste inconnu").trim();
     const k = name.toLowerCase();
     let a = m.get(k);
     if (!a) { a = { key: k, name, tracks: [] }; m.set(k, a); }
@@ -1597,7 +1597,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;
