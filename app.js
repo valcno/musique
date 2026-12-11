@@ -275,6 +275,10 @@ function probeDuration(blob) {
 }
 // sans étiquettes, on lit « Artiste - Titre (Clip officiel).mp4 » dans le nom du fichier
 function nameParts(name, tags) {
+  if (typeof parseName === "function") {
+    const p = parseName(tags.artist && tags.title && !/ [-–—] /.test(tags.title) ? tags.artist + " - " + tags.title : tags.title || name, tags.artist);
+    if (p.title) return { title: p.title, artist: p.main ? [p.main, ...p.feats].join(", ") : "Artiste inconnu", albumArtist: p.main || undefined };
+  }
   if (tags.title && tags.artist) return { title: tags.title, artist: tags.artist };
   const base = typeof cleanTitle === "function" ? cleanTitle(name) : name.replace(/\.[a-z0-9]{2,4}$/i, "");
   const m = base.match(/^(.+?)\s+[-–—]\s+(.+)$/);
@@ -305,7 +309,7 @@ async function importFiles(files) {
     const blob = audioBlob(new Blob([f], { type: f.type || "audio/mpeg" }));
     await saveTrack({
       id: "l:" + uid(), source: "local", fileKey, fileName: f.name,
-      ...nameParts(f.name, tags), albumArtist: tags.albumArtist,
+      ...nameParts(f.name, tags), ...(tags.albumArtist ? { albumArtist: tags.albumArtist } : {}),
       album: tags.album, year: tags.year, track: tags.track, disc: tags.disc, genre: tags.genre,
       duration, blob, cover: tags.picture || null, added: Date.now() + i, size: f.size,
       tagMeta: { album: !!tags.album, year: !!tags.year, genre: !!tags.genre, track: !!tags.track },
@@ -1034,7 +1038,15 @@ function pageArtist(key) {
   return `<div class="album-head"><div class="album-cover round-c" style="width:200px;height:200px">${artHtml(a.cover, true)}</div>
     <div class="album-info"><h1 class="t" style="font-size:40px">${esc(a.name)}</h1><div class="actions"><button class="pill" data-act="playall">${ico("play")} Lire</button><button class="pill ghost" data-act="shuffleall">${ico("shuffle")} Aléatoire</button></div></div></div>
     ${al.length ? sectionHead("Albums") + `<div class="grid">${al.map(albumCard).join("")}</div>` : ""}
-    ${sectionHead("Morceaux")}${songTable(a.tracks.sort((x, y) => collator.compare(x.title, y.title)))}`;
+    ${sectionHead("Morceaux")}${songTable(a.tracks.sort((x, y) => collator.compare(x.title, y.title)))}
+    ${featHtml(key)}`;
+}
+// « Apparaît sur » : les sons d'autres artistes où il est invité (comme dans Apple Music)
+function featHtml(key) {
+  const k = key.toLowerCase();
+  const feat = libTracks().filter((t) => (t.albumArtist || t.artist || "").toLowerCase() !== k
+    && String(t.artist || "").toLowerCase().split(/\s*(?:,|&|\bx\b|\bfeat\.?|\bft\.?)\s*/).includes(k));
+  return feat.length ? sectionHead("Apparaît sur") + songTable(feat.sort((x, y) => collator.compare(x.title, y.title)), { name: "feat" }) : "";
 }
 
 /* -------- Playlists perso -------- */
@@ -1585,7 +1597,7 @@ window.addEventListener("drop", async (e) => {
 /* -------- Mises à jour automatiques de l'appli installée --------
    Dès qu'une nouvelle version est en ligne, elle s'installe ; l'appli se recharge toute seule
    à un moment où ça ne gêne pas (musique en pause, ou appli en arrière-plan sans musique). */
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 let updateReady = false;
 function applyUpdateWhenIdle() {
   if (!updateReady) return;

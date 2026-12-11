@@ -41,7 +41,7 @@ const artSize = (u, n) => (u ? u.replace(/\/\d+x\d+(bb)?(-\d+)?\.(jpg|png|webp)$
 function fromItunes(x) {
   return {
     id: "i:" + x.trackId, remote: true, itunes: true, trackId: x.trackId,
-    title: x.trackName, artist: x.artistName, album: x.collectionName, artistId: x.artistId, collectionId: x.collectionId,
+    title: x.trackName, artist: x.artistName, albumArtist: x.collectionArtistName || "", album: x.collectionName, artistId: x.artistId, collectionId: x.collectionId,
     duration: (x.trackTimeMillis || 30000) / 1000, previewUrl: x.previewUrl, track: x.trackNumber, disc: x.discNumber,
     year: (x.releaseDate || "").slice(0, 4), genre: x.primaryGenreName, explicit: x.trackExplicitness === "explicit",
     coverUrl: artSize(x.artworkUrl100, 600), coverBig: artSize(x.artworkUrl100, 1200),
@@ -123,59 +123,160 @@ function deezerSearch(q) {
     document.head.append(s);
   });
 }
+/* -------- Lecture des noms de fichiers (YouTube & co) --------
+   « SDM - 6.35 FT. SCH (Visualizer Officiel) », « RK (ft. SDM) - YOMB », « COLISÉE feat. @SDM92 (Clip Officiel) »…
+   → artiste principal, invités et titre propre. */
+const VIDEO_BITS = /\s*[\(\[]\s*[^\)\]]*?(clip|visuali[sz]er|visual|audio|lyrics?|paroles|official|officiel|vid[ée]o|\bhd\b|4k|mixtape)[^\)\]]*[\)\]]/gi;
+const handleName = (h) => h.replace(/(officiel|official|music|tv|vevo)$/i, "").replace(/\d+$/, "") || h;
+function cleanBits(s) {
+  return String(s || "").replace(/\.(m4a|mp3|mp4|flac|wav|ogg|opus|aac|webm|aiff?)$/i, "")
+    .replace(/(feat|ft)\.?@/gi, "$1 @").replace(/\s+@[A-Za-z0-9_.]+\s*$/, (m, i, str) => /(feat|ft)\.?\s+@[^@]*$/i.test(str) ? m : "")
+    .replace(/@([A-Za-z0-9_.]+)/g, (_, h) => handleName(h))
+    .replace(/[\u{1F000}-\u{1FAFF}☀-➿️]/gu, "").replace(/⧸/g, "/").replace(/｜/g, "|")
+    .replace(VIDEO_BITS, "").replace(/\s+/g, " ").trim();
+}
+const splitArtists = (s) => String(s || "").split(/\s*(?:,|&|\+|\bx\b|\bet\b|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|\(|\)|\|)\s*/i).map((a) => a.trim()).filter((a) => a && a.length > 1 || /^\d$/.test(a));
+function parseName(raw, rawArtist) {
+  let s = cleanBits(raw), artistPart = "", title = s;
+  const m = s.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (m) { artistPart = m[1]; title = m[2]; } else if (rawArtist && rawArtist !== "Artiste inconnu") artistPart = cleanBits(rawArtist);
+  const feats = [];
+  for (let i = 0; i < 3; i++) {
+    const f = title.match(/\s*[\(\[]?\s*\b(?:feat|ft|featuring)\b\.?\s*([^\)\]]+?)\s*[\)\]]?\s*$/i);
+    if (!f || f.index === 0) break;
+    feats.push(...splitArtists(f[1])); title = title.slice(0, f.index).trim();
+  }
+  title = title.replace(/\s+\d\s*\/\s*\d$/, "").replace(/\s*[\(\[]\s*[\)\]]\s*/g, " ").replace(/^["'«\s]+|["'»\s]+$/g, "").trim();
+  const arts = splitArtists(artistPart);
+  const main = arts[0] || "";
+  for (const a of arts.slice(1)) if (!feats.some((f) => norm(f) === norm(a))) feats.push(a);
+  return { main, feats: feats.filter((f) => norm(f) !== norm(main)), title: title || s };
+}
+const artistSet = (s) => splitArtists(s).map(norm);
+// artistes très présents dans la bibliothèque : servent d'indice pour les fichiers sans artiste (« SUPERMOTOR.m4a »)
+function knownArtists() {
+  const n = new Map();
+  for (const t of lib.values()) for (const a of artistSet(t.artist)) n.set(a, (n.get(a) || 0) + 1);
+  return new Set([...n].filter(([, c]) => c >= 3).map(([a]) => a));
+}
+function topArtists(n) {
+  const c = new Map();
+  for (const t of lib.values()) { const a = t.albumArtist || splitArtists(t.artist)[0]; if (a && a !== "Artiste inconnu") c.set(a, (c.get(a) || 0) + 1); }
+  return [...c].sort((a, b) => b[1] - a[1]).slice(0, n).map(([a]) => a);
+}
+function pickHit(hits, p) {
+  const nt = norm(p.title);
+  const sameTitle = (h) => { const a = norm(h.title); return a === nt || (nt.length > 3 && (a.startsWith(nt + " ") || nt.startsWith(a + " ") || a === nt.replace(/ /g, ""))); };
+  const okArtist = (h) => {
+    const hs = artistSet(h.artist);
+    if (p.main) return hs.includes(norm(p.main)) || norm(h.artist).includes(norm(p.main));
+    // l'invité est souvent dans le titre chez Apple : « Colisée (feat. SDM) »
+    const inTitle = String(h.title || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (p.feats.length) return p.feats.some((f) => hs.includes(norm(f)) || inTitle.includes(norm(f)));
+    const k = knownArtists(); return hs.some((a) => k.has(a));
+  };
+  const ok = hits.filter((h) => sameTitle(h) && okArtist(h));
+  // la version originale plutôt qu'un remix / une version live, et l'album plutôt que le single
+  const score = (h) => (/remix|live|instrumental|acoustique|version/i.test(h.title + " " + (h.album || "")) ? 0 : 2) + (/ - single$/i.test(h.album || "") ? 0 : 1);
+  if (!ok.length && !p.main && !p.feats.length) {
+    // aucun artiste connu : on accepte un titre identique seulement si un seul artiste le chante
+    const exact = hits.filter((h) => norm(h.title) === nt);
+    const who = new Set(exact.map((h) => norm(splitArtists(h.artist)[0])));
+    if (exact.length && who.size === 1) ok.push(...exact);
+  }
+  return ok.sort((a, b) => score(b) - score(a))[0] || null;
+}
+async function deezerArtistPic(name) {
+  return new Promise((res) => {
+    const cb = "__dza" + Date.now() + (dzN++), sc = document.createElement("script");
+    const end = (v) => { delete window[cb]; sc.remove(); res(v); };
+    window[cb] = (d) => { const a = (d?.data || []).find((x) => norm(x.name) === norm(name)); end(a?.picture_xl || a?.picture_big || null); };
+    sc.onerror = () => end(null); setTimeout(() => window[cb] && end(null), 8000);
+    sc.src = `https://api.deezer.com/search/artist?${new URLSearchParams({ q: name, limit: 5, output: "jsonp", callback: cb })}`;
+    document.head.append(sc);
+  });
+}
+const ORG_VER = 30;
+async function drawnCover(title, artist) {
+  const c = document.createElement("canvas"); c.width = c.height = 600;
+  const g = c.getContext("2d");
+  let h = 0; for (const ch of title + artist) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const [a, b] = STATION_COLORS[h % STATION_COLORS.length];
+  const gr = g.createLinearGradient(0, 0, 600, 600); gr.addColorStop(0, a); gr.addColorStop(1, b);
+  g.fillStyle = gr; g.fillRect(0, 0, 600, 600);
+  g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(0, 0, 600, 600);
+  g.fillStyle = "#fff"; g.textBaseline = "top";
+  const font = '"SF Pro Display", -apple-system, "Segoe UI", system-ui, sans-serif';
+  const words = String(title).split(/\s+/), lines = []; let line = "";
+  g.font = `800 64px ${font}`;
+  for (const w of words) { const tst = line ? line + " " + w : w; if (g.measureText(tst).width > 500 && line) { lines.push(line); line = w; } else line = tst; }
+  if (line) lines.push(line);
+  lines.slice(0, 4).forEach((l, i) => g.fillText(l, 48, 60 + i * 74));
+  g.font = `600 34px ${font}`; g.globalAlpha = .85; g.fillText(artist, 48, 520);
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+}
 async function fixCover(t, manual) {
   t.coverTried = true;
-  let title = cleanTitle(t.title || "");
-  let artist = t.artist && t.artist !== "Artiste inconnu" ? t.artist : "";
-  // « Artiste - Titre » dans le nom : on sépare
-  const m = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
-  if (m && (!artist || norm(m[1]) === norm(artist))) { artist = artist || m[1].trim(); title = m[2].trim(); }
-  const term = `${artist} ${title}`.trim();
-  let best = null;
-  try {
-    const d = await itunes("/search", { term, entity: "song", limit: 10 }, 24 * 30);
-    const hits = songsOf(d);
-    const sameTitle = (h) => { const a = norm(h.title), b = norm(title); return a === b || (b.length > 3 && (a.startsWith(b) || b.startsWith(a))); };
-    const sameArtist = (h) => { if (!artist) return true; const a = norm(h.artist), b = norm(artist); return a === b || a.split(" ").includes(b) || firstArtist(h.artist) === firstArtist(artist); };
-    // jamais la pochette d'un autre artiste : titre ET artiste doivent correspondre
-    best = hits.find((h) => sameTitle(h) && sameArtist(h)) || null;
-  } catch (e) { if (manual && !isVideoFile(t)) { toast("Recherche de pochette impossible pour le moment"); return false; } }
-  // pas dans le catalogue Apple : on essaie Deezer (mêmes règles : bon titre ET bon artiste)
-  if (!best) {
-    try {
-      const dz = await deezerSearch(`${artist} ${title}`.trim());
-      const h = dz.map((x) => ({ title: x.title, artist: x.artist?.name || "", album: x.album?.title, coverBig: x.album?.cover_xl, coverUrl: x.album?.cover_big }))
-        .find((x) => (norm(x.title) === norm(title) || (norm(title).length > 3 && norm(x.title).startsWith(norm(title))))
-          && (!artist || norm(x.artist) === norm(artist) || firstArtist(x.artist) === firstArtist(artist)));
-      if (h && (h.coverBig || h.coverUrl)) best = h;
-    } catch (_) {}
+  const p = parseName(t.fileName || t.title, t.fileName && / [-–—] /.test(cleanBits(t.fileName)) ? "" : t.origArtist || t.artist);
+  if (!t.origArtist) t.origArtist = t.artist;
+  const terms = [[p.main, p.title].join(" ").trim()];
+  if (!p.main) {
+    terms.push([p.title, ...p.feats].join(" ").trim());
+    // sans artiste du tout : on essaie avec les artistes les plus présents de la bibliothèque
+    if (!p.feats.length) { const top = topArtists(2); for (const a of top) terms.push(`${a} ${p.title}`); }
+    terms.push(p.title);
   }
+  let best = null, net = true;
+  for (const term of terms) {
+    if (best || !term) break;
+    try { best = pickHit(songsOf(await itunes("/search", { term, entity: "song", limit: 25, country: "fr" }, 24 * 30)), p); } catch (e) { net = false; }
+    if (!best) {
+      try {
+        const dz = (await deezerSearch(term)).map((x) => ({ title: x.title, artist: [x.artist?.name, ...(x.contributors || []).map((c) => c.name)].filter(Boolean).join(", ") || x.artist?.name || "", albumArtist: x.artist?.name, album: x.album?.title, coverBig: x.album?.cover_xl, coverUrl: x.album?.cover_big }));
+        best = pickHit(dz, p);
+      } catch (_) {}
+    }
+  }
+  if (!best && !net && manual) { toast("Recherche impossible pour le moment"); return false; }
+  const fromTags = t.tagMeta || {};
   let found = false;
   if (best) {
-    try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); found = true; } } catch (_) {}
-    // infos de l'album : on remplace celles trouvées automatiquement (elles peuvent être fausses),
-    // jamais celles écrites dans le fichier lui-même
-    const fromTags = t.tagMeta || {};
-    for (const k of ["album", "year", "genre", "track"]) {
+    if (!t.coverManual) { try { const r = await fetch(best.coverBig || best.coverUrl); if (r.ok) { t.cover = await r.blob(); delete t.coverAuto; found = true; } } catch (_) {} }
+    else found = true;
+    t.title = best.title;
+    t.artist = best.artist;
+    // invités du nom de fichier absents chez Apple (« Gradur feat. SDM » → « Gradur ») : on les garde, pour « Apparaît sur »
+    const lowT = String(best.title).toLowerCase();
+    const miss = p.feats.filter((f) => !artistSet(best.artist).includes(norm(f)) && !lowT.includes(f.toLowerCase()));
+    if (miss.length) t.artist = [best.artist, ...miss].join(", ");
+    // artiste de l'album : celui d'Apple s'il fait partie des interprètes (évite « S D M » ou « Various Artists »), sinon le premier nommé
+    const hs = artistSet(best.artist);
+    t.albumArtist = best.albumArtist && hs.includes(norm(best.albumArtist)) ? best.albumArtist : splitArtists(best.artist)[0] || best.artist;
+    for (const k of ["album", "year", "genre", "track", "disc"]) {
       if (fromTags[k]) continue;
-      if (best[k] != null && best[k] !== "") t[k] = best[k];
-      else if (manual || t.metaAuto) delete t[k];
+      if (best[k] != null && best[k] !== "") t[k] = best[k]; else delete t[k];
     }
-    t.metaAuto = true;
-  } else if (manual || t.metaAuto) {
-    // rien de sûr trouvé : on enlève les infos devinées autrefois (ex. un album d'un autre artiste)
-    const fromTags = t.tagMeta || {};
-    for (const k of ["album", "year", "genre", "track"]) if (!fromTags[k] && t.metaAuto !== false) delete t[k];
+    t.matched = true;
+  } else {
+    // pas trouvé en ligne : au moins un titre et un artiste propres, rangé chez l'artiste principal
+    t.title = p.title;
+    if (p.main) { t.artist = [p.main, ...p.feats].join(", "); t.albumArtist = p.main; }
+    for (const k of ["album", "year", "genre", "track", "disc"]) if (!fromTags[k]) delete t[k];
+    t.matched = false;
   }
-  if (!found && isVideoFile(t) && t.blob) {
-    const b = await videoFrameCover(t.blob);
-    if (b) { t.cover = b; found = true; }
+  t.metaAuto = true;
+  if (!found && t.cover && !t.coverAuto) found = true; // pochette déjà dans le fichier
+  if (!found && isVideoFile(t) && t.blob) { const b = await videoFrameCover(t.blob); if (b) { t.cover = b; found = true; } }
+  // dernier recours, pour qu'aucun son ne reste sans image : la photo de l'artiste
+  for (const who of [...new Set([t.albumArtist, p.main, ...p.feats].filter(Boolean))]) {
+    if (found) break;
+    try { const u = await deezerArtistPic(who); if (u) { const r = await fetch(u); if (r.ok) { t.cover = await r.blob(); t.coverAuto = "artist"; found = true; } } } catch (_) {}
   }
-  // on range aussi le titre et l'artiste proprement
-  if (artist && (!t.artist || t.artist === "Artiste inconnu")) t.artist = best?.artist || artist;
-  if (t.title !== title && title) t.title = best?.title && norm(best.title) === norm(title) ? best.title : title;
+  // vraiment rien : une pochette sobre dessinée avec le titre, pour qu'aucun son ne reste sans image
+  if (!found) { const b = await drawnCover(t.title, t.albumArtist || p.main || ""); if (b) { t.cover = b; t.coverAuto = "drawn"; found = true; } }
+  t.orgVer = ORG_VER;
   await saveTrack(t);
-  if (manual) { toast(found ? "Pochette mise à jour" : "Aucune pochette trouvée pour ce morceau", found ? "check" : undefined); render(); renderSidebar(); }
+  if (manual) { toast(best ? "Pochette et infos mises à jour" : found ? "Titre introuvable en ligne : photo de l'artiste mise en pochette" : "Aucune pochette trouvée pour ce morceau", best || found ? "check" : undefined); render(); renderSidebar(); }
   return found;
 }
 /* -------- Choisir soi-même une image comme pochette -------- */
@@ -191,7 +292,7 @@ function pickCover(t) {
       c.getContext("2d").drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, c.width, c.height);
       t.cover = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
     } catch (_) { t.cover = f; }
-    t.coverTried = true;
+    t.coverTried = true; t.coverManual = true; delete t.coverAuto;
     await saveTrack(t);
     toast("Pochette changée", "check"); render(); renderSidebar();
     document.dispatchEvent(new Event("trackchange"));
@@ -202,27 +303,28 @@ let coversRunning = false;
 async function autoCovers() {
   if (coversRunning) return;
   coversRunning = true;
-  let n = 0, fixedMeta = 0;
+  let n = 0, done = 0;
+  const todo = () => [...lib.values()].filter((t) => !t.gone && t.source === "local" && t.blob && (t.orgVer || 0) < ORG_VER);
+  const total = todo().length;
+  if (total > 3) toast(`Rangement de ${total} morceaux : pochettes, artistes et albums…`, "album");
   try {
-    for (const t of [...lib.values()]) {
+    for (const t of todo()) {
       if (t.gone) continue;
-      if (t.source === "local" && t.blob && !t.tagMeta) {
+      if (!t.tagMeta) {
         try {
           const ext = (t.fileName || "x.mp3").split(".").pop();
           const tg = await readTags(new File([t.blob], "x." + ext));
           t.tagMeta = { album: !!tg.album, year: !!tg.year, genre: !!tg.genre, track: !!tg.track };
-          // infos qui ne viennent pas du fichier = devinées : on les revérifie (avec les nouvelles règles)
-          if (["album", "year", "genre", "track"].some((k) => t[k] && !t.tagMeta[k])) { t.metaAuto = true; await fixCover(t); fixedMeta++; await new Promise((res) => setTimeout(res, 3200)); continue; }
-          await saveTrack(t);
-        } catch (_) {}
+        } catch (_) { t.tagMeta = {}; }
       }
-      if (t.cover || t.coverUrl || t.coverTried || t.source !== "local") continue;
       if (await fixCover(t)) n++;
-      await new Promise((r) => setTimeout(r, 3200));
+      done++;
+      if (done % 8 === 0) { renderSidebar(); if (/^(home|recent|albums|artists|songs|album|artist|pl|loved)/.test(route)) render(); }
+      await new Promise((r) => setTimeout(r, 2600)); // l'API Apple limite à une vingtaine de recherches par minute
     }
   } finally { coversRunning = false; }
-  if (fixedMeta && !n) { renderSidebar(); if (/^(home|recent|albums|artists|songs|album|artist|pl|loved)/.test(route)) render(); }
-  if (n) { toast(`${n} pochette${n > 1 ? "s" : ""} ajoutée${n > 1 ? "s" : ""}`, "check"); renderSidebar(); if (/^(home|recent|albums|artists|songs|album|artist|pl|loved)/.test(route)) render(); }
+  if (done) { renderSidebar(); if (/^(home|recent|albums|artists|songs|album|artist|pl|loved)/.test(route)) render(); }
+  if (done > 3) toast(`${done} morceaux rangés · ${n} pochette${n > 1 ? "s" : ""}`, "check");
 }
 
 /* -------- Cartes -------- */

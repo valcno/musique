@@ -53,8 +53,8 @@ async function lrcSearch(artist, title, dur) {
   const near = dur > 40 ? arr.filter((x) => Math.abs((x.duration || 0) - dur) < 6) : [];
   const n = (s) => String(s || "").toLowerCase();
   const sameTitle = arr.filter((x) => n(x.trackName).includes(n(title).slice(0, 12)));
-  const pool = near.length ? near : sameTitle;
-  return pool.find((x) => x.syncedLyrics) || pool[0] || null;
+  // les fichiers tirés d'un clip ont souvent une intro en plus : la durée exacte n'est qu'un indice
+  return near.find((x) => x.syncedLyrics) || sameTitle.find((x) => x.syncedLyrics) || near[0] || sameTitle[0] || null;
 }
 async function ovhGet(artist, title) {
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 6000);
@@ -90,12 +90,16 @@ async function fetchLyrics(t) {
     if (looksInstrumental(t)) return { instrumental: true };
     const first = cands[0];
     if (!first) return null;
+    // on garde la première version trouvée, mais on continue tant qu'on n'a pas des paroles synchronisées
+    let plain = null;
+    const take = (j) => { if (!j) return false; if (j.syncedLyrics || j.instrumental) return true; plain = plain || j; return false; };
     if (t.album && t.duration > 40) {
       const j = await lrcGet({ artist_name: first.artist, track_name: first.title, album_name: tidy(t.album), duration: Math.round(t.duration) });
-      if (j) return j;
+      if (take(j)) return j;
     }
-    for (const c of cands) { const j = await lrcGet({ artist_name: c.artist, track_name: c.title }); if (j) return j; }
-    for (const c of cands) { const j = await lrcSearch(c.artist, c.title, t.duration); if (j) return j; }
+    for (const c of cands) { const j = await lrcGet({ artist_name: c.artist, track_name: c.title }); if (take(j)) return j; }
+    for (const c of cands) { const j = await lrcSearch(c.artist, c.title, t.duration); if (take(j)) return j; }
+    if (plain) return plain;
     for (const c of cands) { const j = await ovhGet(c.artist, c.title); if (j) return j; }
     return null;
   })();

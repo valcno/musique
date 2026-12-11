@@ -1528,7 +1528,6 @@ img { -webkit-user-drag: none; }
 .menu .menu-quick button.mq.on .mq-ico svg { color: var(--text) !important; }
 
 /* v28 : appli perso, pas de lecture automatique du catalogue */
-#nqAuto{display:none!important}
 
 /* v29 : finitions */
 @media (max-width: 760px) {

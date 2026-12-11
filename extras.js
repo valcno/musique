@@ -6,7 +6,7 @@
 "use strict";
 
 /* ======================== Lecture automatique ======================== */
-P.autoplay = false; // v28 : pas de sons du catalogue ajoutés tout seuls
+P.autoplay = S.get("autoplay2", true); // v30 : lecture automatique dans ta propre bibliothèque, rien d'Internet
 P.autoIds = new Set();
 let autoBusy = false;
 async function autoplayFill() {
@@ -15,19 +15,19 @@ async function autoplayFill() {
   autoBusy = true;
   try {
     const seed = P.cur;
-    const have = new Set(P.queue.map((t) => t.id));
-    let pool = [];
-    // même artiste d'abord, puis le même genre, puis ce qui marche en ce moment
-    if (seed.artist) pool = await catalogSearch(seed.artist).catch(() => []);
-    pool = pool.filter((t) => !have.has(t.id)).slice(0, 4);
-    if (seed.genre) pool = pool.concat(await trending(seed.genre, 40).catch(() => []));
-    if (pool.length < 8) pool = pool.concat(await trending("", 40).catch(() => []));
-    const seen = new Set(have), out = [];
-    for (const t of pool) if (!seen.has(t.id)) { seen.add(t.id); out.push(t); }
-    const pick = [...out.slice(0, 4), ...shuffleArr(out.slice(4)).slice(0, 8)];
-    if (!pick.length) return false;
-    for (const t of pick) P.autoIds.add(t.id);
-    P.queue.push(...pick);
+    const have = new Set(P.queue.slice(Math.max(0, P.pos - 30)).map((t) => t.id));
+    const all = libTracks().filter((t) => !have.has(t.id) && !t.broken && (t.blob || t.stream || t.remote));
+    if (!all.length) return false;
+    const main = (t) => (t.albumArtist || String(t.artist || "").split(/,|&| x | feat/i)[0]).trim().toLowerCase();
+    const sameArtist = all.filter((t) => main(t) === main(seed) || String(t.artist || "").toLowerCase().includes(main(seed)));
+    const others = all.filter((t) => !sameArtist.includes(t));
+    // un peu du même artiste, puis le reste de ta bibliothèque au hasard (les moins écoutés récemment d'abord)
+    const fresh = (arr) => shuffleArr(arr).sort((x, y) => (x.lastPlayed || 0) - (y.lastPlayed || 0));
+    const pick = [...fresh(sameArtist).slice(0, 3), ...fresh(others).slice(0, 7)];
+    const out = shuffleArr(pick).slice(0, 10);
+    if (!out.length) return false;
+    for (const t of out) P.autoIds.add(t.id);
+    P.queue.push(...out);
     renderQueue(); saveSession();
     return true;
   } finally { autoBusy = false; }
@@ -46,7 +46,7 @@ next = function (auto) {
 const autoBtn = $("#nqAuto");
 function syncAuto() { autoBtn.classList.toggle("on", !!P.autoplay); }
 autoBtn.addEventListener("click", () => {
-  P.autoplay = !P.autoplay; S.set("autoplay", P.autoplay); syncAuto();
+  P.autoplay = !P.autoplay; S.set("autoplay2", P.autoplay); syncAuto();
   toast(P.autoplay ? "Lecture automatique activée" : "Lecture automatique désactivée", "infinity");
   if (P.autoplay) autoplayFill();
   else { // on retire ce qui avait été ajouté automatiquement et pas encore écouté
